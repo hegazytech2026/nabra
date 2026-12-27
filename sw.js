@@ -1,5 +1,5 @@
 /* نبرة — service worker */
-const CACHE = 'nabra-v1';
+const CACHE = 'nabra-v2';
 const ASSETS = [
   './',
   './index.html',
