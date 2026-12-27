@@ -4,7 +4,7 @@
 
 'use strict';
 
-const VERSION = 'v1.6';
+const VERSION = 'v1.7';
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const MAX_CHARS = 20000;
 
@@ -37,6 +37,14 @@ const settings = Object.assign({
 }, LS.get('settings', {}));
 
 function saveSettings() { LS.set('settings', settings); }
+
+// تنظيف المفتاح: أي صيغة (AIza… أو AQ…) — مفيش تحقق من الشكل ولا الطول، جوجل هي اللي تحكم
+function cleanKey(raw) {
+  return String(raw == null ? '' : raw)
+    .replace(/[\u200B-\u200D\uFEFF\u00A0]/g, '')
+    .replace(/[\s\r\n\t]+/g, '')
+    .replace(/^["'`]+|["'`]+$/g, '');
+}
 
 /* ---------------- أصوات Gemini ---------------- */
 const GEMINI_VOICES = [
@@ -840,7 +848,7 @@ function geminiErrorText(status, detail) {
 
 /* يولّد صوت Gemini لنص طويل على أجزاء ويجمعهم */
 async function geminiSpeak(text, opts, onProgress) {
-  const key = settings.apiKey;
+  const key = cleanKey(settings.apiKey);
   if (!key) throw new Error('محتاج تحط مفتاح Gemini في الإعدادات الأول');
   const chunks = chunkText(text, 900);
   if (!chunks.length) throw new Error('اكتب نص الأول');
@@ -1413,6 +1421,7 @@ function init() {
   $('#rateVal').textContent = Number(settings.rate).toFixed(1) + '×';
   $('#pitch').value = settings.pitch;
   $('#pitchVal').textContent = Number(settings.pitch).toFixed(1);
+  settings.apiKey = cleanKey(settings.apiKey);
   $('#apiKey').value = settings.apiKey || '';
   $('#defEngine').value = settings.defEngine || 'phone';
   $('#verHint').textContent = 'النسخة ' + VERSION;
@@ -1577,7 +1586,7 @@ function init() {
 
   // الإعدادات
   $('#btnSaveKey').addEventListener('click', () => {
-    const k = $('#apiKey').value.trim();
+    const k = cleanKey($('#apiKey').value);
     if (!k) { $('#keyStatus').textContent = 'اكتب المفتاح الأول'; $('#keyStatus').className = 'status err'; return; }
     settings.apiKey = k; saveSettings(); applyEngineUI();
     $('#keyStatus').textContent = 'اتحفظ على جهازك. جرّب الاتصال.';
