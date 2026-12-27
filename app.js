@@ -4,7 +4,7 @@
 
 'use strict';
 
-const VERSION = 'v1.3';
+const VERSION = 'v1.4';
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const MAX_CHARS = 20000;
 
@@ -1041,6 +1041,27 @@ async function playDialogue() {
         setBar(((i) / valid.length) * 100, '#dlgBar');
         await phoneSpeak(valid[i].text, { rate: c.rate, pitch: c.pitch, voiceURI: settings.voiceURI });
         await new Promise(r => setTimeout(r, 320));
+      }
+      setDlgStatus('خلص الحوار.', 'ok');
+      setBar(100, '#dlgBar');
+    } catch (err) {
+      setDlgStatus(err.message, 'err');
+    } finally {
+      setDlgPlaying(false);
+      setTimeout(() => setBar(0, '#dlgBar'), 900);
+    }
+    return;
+  }
+
+  if (currentEngine() === 'ready') {
+    setDlgStatus('بيتكلم...');
+    try {
+      for (let i = 0; i < valid.length; i++) {
+        const c = charById(valid[i].charId);
+        setDlgStatus(`السطر ${i + 1} من ${valid.length} — ${c.name}`);
+        setBar((i / valid.length) * 100, '#dlgBar');
+        await readySpeak(valid[i].text);
+        await new Promise(r => setTimeout(r, 300));
       }
       setDlgStatus('خلص الحوار.', 'ok');
       setBar(100, '#dlgBar');
