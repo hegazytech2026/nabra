@@ -244,10 +244,11 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
   main{padding:22px 20px 40px}
   .card{padding:20px}
   .tabbar{
-    position:sticky;top:65px;bottom:auto;left:auto;right:auto;
-    max-width:1120px;margin:14px auto 0;
+    position:sticky;top:66px;bottom:auto;left:auto;right:auto;z-index:25;
+    max-width:1120px;margin:12px auto 0;
     border:1px solid var(--line);border-radius:16px;
-    padding:6px;gap:4px;background:rgba(20,26,36,.85);
+    padding:6px;gap:4px;background:rgba(20,26,36,.92);
+    backdrop-filter:blur(14px);
     justify-content:stretch;
   }
   .tab{flex-direction:row;gap:7px;font-size:13.5px;padding:10px 6px}
