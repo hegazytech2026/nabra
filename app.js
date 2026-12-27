@@ -4,7 +4,7 @@
 
 'use strict';
 
-const VERSION = 'v1';
+const VERSION = 'v1.1';
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const MAX_CHARS = 20000;
 
