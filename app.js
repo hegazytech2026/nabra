@@ -4,7 +4,7 @@
 
 'use strict';
 
-const VERSION = 'v1.8';
+const VERSION = 'v1.9';
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const MAX_CHARS = 20000;
 
@@ -182,6 +182,14 @@ async function makeSampleFile() {
       if (bar) bar.style.width = ((i / GEMINI_VOICES.length) * 100).toFixed(0) + '%';
       let blob = sampleCache.get(v.id);
       if (!blob) {
+        if (i > 0) {
+          // الطبقة المجانية: ٣ طلبات في الدقيقة — بنستنى ٢١ ثانية بين كل نبرة
+          for (let w = 21; w > 0; w--) {
+            st.textContent = `النبرة ${i + 1} من ${GEMINI_VOICES.length} (${v.ar}) — مستني ${w} ثانية عشان حد الاستخدام المجاني`;
+            await new Promise(r => setTimeout(r, 1000));
+          }
+        }
+        st.textContent = `بيولّد ${i + 1} من ${GEMINI_VOICES.length}: ${v.ar}`;
         blob = await geminiSpeak(`النبرة رقم ${i + 1}: ${v.ar}. أهلاً بيك في برنامج نبرة.`, { voice: v.id, style: '' });
         sampleCache.set(v.id, blob);
       }
@@ -780,7 +788,8 @@ function readySpeak(text, onProgress) {
 }
 
 /* ---------------- محرّك Gemini ---------------- */
-async function geminiOne(text, { voice, style, model, key }) {
+async function geminiOne(text, opts) {
+  const { voice, style, model, key, attempt } = opts || {};
   const annotations = [{ type: 'speech_metadata', style: style || '' }];
   const body = {
     model: model || settings.model,
@@ -799,6 +808,16 @@ async function geminiOne(text, { voice, style, model, key }) {
   if (!res.ok) {
     let detail = '';
     try { console.error('[nabra] Gemini', res.status); } catch (e) {}
+    if (res.status === 429 && (attempt || 0) < 2) {
+      let wait = 25;
+      try {
+        const raw0 = await res.clone().text();
+        const m = raw0.match(/retry in (\d+)s/i);
+        if (m) wait = Math.min(70, parseInt(m[1], 10) + 2);
+      } catch (e) {}
+      await new Promise(r => setTimeout(r, wait * 1000));
+      return geminiOne(text, Object.assign({}, opts, { attempt: (attempt || 0) + 1 }));
+    }
     try {
       const raw = await res.text();
       try {
