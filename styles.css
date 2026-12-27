@@ -277,3 +277,5 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 .diag-help > span{display:block;margin-top:6px;color:var(--amber)}
 /* العناصر المخفية تختفي فعلًا (display في .btn كان بيغلب hidden) */
 [hidden]{display:none !important}
+.ready-title{font-size:14px;font-weight:800;color:var(--amber);margin-bottom:6px}
+.segmented .seg{font-size:13px;padding:9px 6px}

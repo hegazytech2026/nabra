@@ -66,6 +66,7 @@
 
         <div class="segmented" role="tablist" aria-label="المحرّك">
           <button class="seg active" data-engine="phone" role="tab">صوت التليفون</button>
+          <button class="seg" data-engine="ready" role="tab">صوت جاهز</button>
           <button class="seg" data-engine="gemini" role="tab">Gemini</button>
         </div>
 
@@ -85,10 +86,13 @@
               <div><span>منها عربي</span><b id="diagArabic">—</b></div>
               <div><span>المحرّك</span><b id="diagEngine">—</b></div>
               <div><span>الصوت المختار</span><b id="diagSelected">—</b></div>
+              <div><span>المحرّك الشغال</span><b id="diagEngineNow">—</b></div>
+              <div><span>صوت جاهز</span><b id="diagReady">متاح دايمًا</b></div>
             </div>
             <div class="row gap wrap">
               <button id="btnDiagTest" class="btn small">🔊 جرّب صوت</button>
-              <button id="btnDiagGemini" class="btn small accent" hidden>افتح Gemini</button>
+              <button id="btnDiagReady" class="btn small accent">صوت جاهز</button>
+              <button id="btnDiagGemini" class="btn small ghost" hidden>افتح Gemini</button>
             </div>
             <div class="status" id="diagStatus"></div>
             <div class="diag-help" id="diagHelp" hidden>
@@ -99,7 +103,7 @@
                 <li>← تثبيت بيانات الصوت ← اختار «العربية» (مصر) ونزّلها.</li>
                 <li>ارجع هنا واعمل تحديث للصفحة، ولو لسه مفيش: اقفل البرنامج وافتحه تاني.</li>
               </ol>
-              <span>أو من غير أي تثبيت: حط مفتاح Gemini من «الإعدادات» وشغّل من محرّك Gemini — بيشتغل من غير أصوات الجهاز خالص.</span>
+              <span>أسرع حل من غير أي تثبيت: اختار محرّك <b>«صوت جاهز»</b> من فوق وشغّل — بيشتغل بصوت جوجل من النت. أو حط مفتاح Gemini من «الإعدادات» لصوت بلهجة ونبرة وتنزيل ملف.</span>
             </div>
           </div>
 
@@ -112,6 +116,16 @@
             <label for="pitch">النبرة <b id="pitchVal">1.0</b></label>
             <input type="range" id="pitch" min="0.5" max="2" step="0.1" value="1">
           </div>
+        </div>
+
+        <!-- محرّك صوت جاهز (جوجل مباشر) -->
+        <div class="engine-box" id="box-ready" hidden>
+          <p class="ready-title">صوت جاهز — من غير أي تثبيت ولا مفتاح</p>
+          <p class="note">بيشتغل بصوت جوجل العربي المباشر من النت. مفيش تحكم في السرعة أو النبرة هنا، وبيحتاج اتصال إنترنت. لو الشبكة عندك بترفضه، هيقولك على طول والبديل جاهز.</p>
+          <div class="row gap wrap" style="margin-top:10px">
+            <button id="btnReadyTest" class="btn small">🔊 جرّب صوت جاهز</button>
+          </div>
+          <div class="status" id="readyStatus"></div>
         </div>
 
         <!-- محرّك Gemini -->
@@ -152,7 +166,7 @@
           <button id="btnDownload" class="btn accent" disabled>⬇ نزّل الصوت</button>
         </div>
         <div class="row gap wrap" style="margin-top:10px">
-          <button id="btnFallback" class="btn small accent" hidden>جرّب بطريقة تانية (Gemini)</button>
+          <button id="btnFallback" class="btn small accent" hidden>جرّب «صوت جاهز» (من غير إعداد)</button>
           <button id="btnFallbackHelp" class="btn small ghost" hidden>إزاي أركّب صوت عربي؟</button>
         </div>
         <div class="status" id="status" role="status"></div>

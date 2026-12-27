@@ -4,7 +4,7 @@
 
 'use strict';
 
-const VERSION = 'v1.2';
+const VERSION = 'v1.3';
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const MAX_CHARS = 20000;
 
@@ -396,6 +396,10 @@ function renderDiag() {
   $('#diagArabic').textContent = ar.length ? ar.length + ' صوت' : 'صفر';
   $('#diagEngine').textContent = engineName(v);
   $('#diagSelected').textContent = v ? v.name + ' — ' + v.lang : '—';
+  const now = $('#diagEngineNow');
+  if (now) now.textContent = currentEngine() === 'phone' ? 'صوت التليفون' : (currentEngine() === 'ready' ? 'صوت جاهز (جوجل)' : 'Gemini');
+  const rd = $('#diagReady');
+  if (rd) rd.textContent = 'متاح دايمًا';
   const dot = $('#diagDot');
   dot.className = 'dot ' + (ar.length ? 'ok' : (phoneVoices.length ? 'warn' : 'bad'));
   const help = $('#diagHelp');
@@ -443,7 +447,17 @@ async function diagTest() {
   st.textContent = 'بيجرّب...';
   const t0 = Date.now();
   try {
-    await phoneSpeak('أهلاً، الصوت شغال. واحد، اتنين، تلاتة.');
+    if (currentEngine() === 'ready') {
+      await readySpeak('أهلاً، الصوت شغال. واحد، اتنين، تلاتة.');
+    } else if (currentEngine() === 'gemini') {
+      if (!settings.apiKey) throw new Error('محرّك Gemini مختار ومفيش مفتاح. حوّل على «صوت جاهز» أو حط المفتاح.');
+      const blob = await geminiSpeak('أهلاً، الصوت شغال. واحد، اتنين، تلاتة.', { voice: settings.gVoice, style: '' });
+      player.current = blob;
+      player.play(blob);
+      $('#btnDownload').disabled = false;
+    } else {
+      await phoneSpeak('أهلاً، الصوت شغال. واحد، اتنين، تلاتة.');
+    }
     st.textContent = 'الصوت اشتغل (' + ((Date.now() - t0) / 1000).toFixed(1) + ' ثانية).';
     st.className = 'status ok';
     hideVoiceFallback();
@@ -537,6 +551,92 @@ function phoneStop() {
   try { speechSynthesis.cancel(); } catch (e) {}
   const cb = phone.onDone; phone.onDone = null;
   if (cb) cb();
+}
+
+
+/* ---------------- محرّك «صوت جاهز» (جوجل مباشر) ---------------- */
+const READY_HOSTS = [
+  'https://translate.googleapis.com/translate_tts',
+  'https://translate.google.com/translate_tts'
+];
+let readyHostIdx = 0;
+
+function readyUrl(text, hostIdx) {
+  return READY_HOSTS[hostIdx || 0] + '?ie=UTF-8&client=tw-ob&tl=ar&q=' + encodeURIComponent(text);
+}
+
+const ready = { audio: null, idx: 0, queue: [], stopped: false, done: null };
+
+function readyStop() {
+  ready.stopped = true;
+  if (ready.audio) { try { ready.audio.pause(); } catch (e) {} }
+  const d = ready.done; ready.done = null;
+  if (d) d();
+}
+
+function readySpeak(text, onProgress) {
+  return new Promise((resolve, reject) => {
+    const parts = chunkText(text, 180);
+    if (!parts.length) { const e = new Error('اكتب نص الأول'); e.code = 'empty'; return reject(e); }
+    ready.queue = parts; ready.idx = 0; ready.stopped = false;
+
+    let done = false;
+    const finish = (err) => {
+      if (done) return;
+      done = true; ready.done = null;
+      if (ready.audio) { try { ready.audio.pause(); } catch (e) {} }
+      if (err) reject(err); else resolve();
+    };
+    ready.done = () => finish();
+
+    const playIdx = (i, triedOther) => {
+      if (ready.stopped) return finish();
+      if (i >= ready.queue.length) return finish();
+      ready.idx = i;
+      if (onProgress) onProgress(i, ready.queue.length);
+
+      const a = new Audio();
+      a.preload = 'auto';
+      ready.audio = a;
+      let settled = false;
+      const watch = setTimeout(() => {
+        if (!settled && a.readyState < 2) {
+          settled = true;
+          try { a.src = ''; } catch (e) {}
+          retry(i, triedOther, 'timeout');
+        }
+      }, 6000);
+
+      const retry = (idx, tried, code) => {
+        clearTimeout(watch);
+        if (ready.stopped) return finish();
+        if (!tried) { readyHostIdx = 1 - readyHostIdx; return playIdx(idx, true); }
+        const e = new Error('صوت جوجل المباشر مش راضي يشتغل على الشبكة دي' + (code ? ' (' + code + ')' : '') + '. جرّب «صوت التليفون» أو Gemini.');
+        e.code = 'ready_failed';
+        finish(e);
+      };
+
+      a.addEventListener('error', () => {
+        if (settled) return;
+        settled = true;
+        retry(i, triedOther, a.error && a.error.code);
+      });
+      a.addEventListener('loadeddata', () => { clearTimeout(watch); });
+      a.addEventListener('ended', () => { if (!ready.stopped) setTimeout(() => playIdx(i + 1, false), 250); });
+
+      a.src = readyUrl(ready.queue[i], readyHostIdx);
+      const pr = a.play();
+      if (pr && pr.catch) pr.catch(() => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(watch);
+        const e = new Error('المتصفح منع التشغيل. دوس «تشغيل» تاني بنفسك.');
+        e.code = 'not-allowed';
+        finish(e);
+      });
+    };
+    playIdx(0, false);
+  });
 }
 
 /* ---------------- محرّك Gemini ---------------- */
@@ -683,14 +783,23 @@ function applyEngineUI() {
   const e = currentEngine();
   $$('.seg').forEach(b => b.classList.toggle('active', b.dataset.engine === e));
   $('#box-phone').hidden = e !== 'phone';
+  if ($('#box-ready')) $('#box-ready').hidden = e !== 'ready';
   $('#box-gemini').hidden = e !== 'gemini';
-  $('#engineHint').textContent = e === 'phone'
-    ? 'صوت التليفون — مجاني وفوري'
-    : (settings.apiKey ? 'Gemini — لهجات ونبرة وتنزيل ملف' : 'Gemini — محتاج مفتاح من الإعدادات');
+  $('#engineHint').textContent =
+    e === 'phone' ? 'صوت التليفون — مجاني وفوري' :
+    e === 'ready' ? 'صوت جاهز — من غير تثبيت ولا مفتاح' :
+    (settings.apiKey ? 'Gemini — لهجات ونبرة وتنزيل ملف' : 'Gemini — محتاج مفتاح من الإعدادات');
   if (typeof renderDiag === 'function') renderDiag();
   const dl = $('#btnDownload');
   dl.disabled = false;
   dl.title = e === 'phone' ? 'التنزيل متاح مع Gemini' : '';
+}
+
+function goReady(msg) {
+  settings.engine = 'ready';
+  saveSettings(); applyEngineUI(); renderDiag(); hideVoiceFallback();
+  switchView('studio');
+  setStatus(msg || 'اتحوّلنا على «صوت جاهز» — من غير تثبيت ولا مفتاح. دوس تشغيل.', 'ok');
 }
 
 function goGemini(msg) {
@@ -784,6 +893,22 @@ async function doPlay() {
     return;
   }
 
+  if (currentEngine() === 'ready') {
+    setStatus('بيشغّل صوت جاهز...');
+    try {
+      await readySpeak(text, (i, n) => { setBar(n ? (i / n) * 100 : 0); setStatus(`بيشغّل الجزء ${i + 1} من ${n}...`); });
+      setStatus('خلص.', 'ok');
+    } catch (err) {
+      setStatus(err.message, 'err');
+      showVoiceFallback(err);
+    } finally {
+      setPlaying(false);
+      setBar(100);
+      setTimeout(() => setBar(0), 900);
+    }
+    return;
+  }
+
   // Gemini
   busy = true;
   setStatus('بيجهّز الصوت من Gemini...');
@@ -824,6 +949,17 @@ function composeStyle() {
 }
 
 function doDownload() {
+  if (currentEngine() === 'ready') {
+    const t = $('#txt').value.trim();
+    if (!t) { setStatus('اكتب نص الأول', 'err'); return; }
+    if (t.length <= 180) {
+      window.open(readyUrl(t, readyHostIdx), '_blank');
+      setStatus('فتحنا المقطع في تاب جديد — من هناك تنزّله/تحفظه.', 'ok');
+    } else {
+      setStatus('«صوت جاهز» بيقسّم النص مقاطع، فالتنزيل ملف واحد متاح مع Gemini. للنص القصير (أقل من ١٨٠ حرف) بنفتحلك المقطع.', 'err');
+    }
+    return;
+  }
   if (currentEngine() === 'phone') {
     setStatus('التنزيل متاح مع محرّك Gemini بس — المتصفح مش بيسمح بتسجيل صوت التليفون. حوّل على Gemini من فوق وحمّل الملف.', 'err');
     toast('التنزيل مع Gemini بس');
@@ -1141,6 +1277,7 @@ function init() {
   // المحرّك
   $$('.seg').forEach(b => b.addEventListener('click', () => {
     settings.engine = b.dataset.engine;
+    LS.set('engineChosen', true);
     saveSettings(); applyEngineUI(); renderDiag(); hideVoiceFallback();
     if (settings.engine === 'gemini' && !settings.apiKey) {
       setStatus('Gemini محتاج مفتاح — حطّه من الإعدادات، أو كمّل بصوت التليفون.', 'err');
@@ -1191,8 +1328,21 @@ function init() {
 
   // التشخيص
   if ($('#btnDiagTest')) $('#btnDiagTest').addEventListener('click', diagTest);
+  if ($('#btnDiagReady')) $('#btnDiagReady').addEventListener('click', () => goReady());
   if ($('#btnDiagGemini')) $('#btnDiagGemini').addEventListener('click', () => goGemini('افتح Gemini من الإعدادات وحط المفتاح، وبعدها اختار محرّك Gemini.'));
-  if ($('#btnFallback')) $('#btnFallback').addEventListener('click', () => goGemini('اتحوّلنا على Gemini. حط المفتاح من الإعدادات لو لسه محطتهوش.'));
+  if ($('#btnFallback')) $('#btnFallback').addEventListener('click', () => goReady('اتحوّلنا على «صوت جاهز» — من غير تثبيت ولا مفتاح. دوس تشغيل.'));
+  if ($('#btnReadyTest')) $('#btnReadyTest').addEventListener('click', async () => {
+    const st = $('#readyStatus');
+    st.className = 'status'; st.textContent = 'بيجرّب صوت جاهز...';
+    try {
+      await readySpeak('أهلاً بيك في نبرة. الصوت الجاهز شغال.');
+      st.textContent = 'شغال — الصوت طلع من غير أي تثبيت.';
+      st.className = 'status ok';
+    } catch (err) {
+      st.textContent = err.message;
+      st.className = 'status err';
+    }
+  });
   if ($('#btnFallbackHelp')) $('#btnFallbackHelp').addEventListener('click', () => {
     const h = $('#diagHelp');
     if (h) { h.hidden = false; h.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
@@ -1201,6 +1351,11 @@ function init() {
   // التشغيل
   $('#btnPlay').addEventListener('click', doPlay);
   $('#btnPause').addEventListener('click', () => {
+    if (currentEngine() === 'ready') {
+      const a = ready.audio;
+      if (a) { if (a.paused) { a.play().catch(() => {}); toast('بيكمّل'); } else { a.pause(); toast('وقف مؤقت'); } }
+      return;
+    }
     if (currentEngine() === 'phone') {
       if (speechSynthesis.paused) { speechSynthesis.resume(); toast('بيكمّل'); }
       else { speechSynthesis.pause(); toast('وقف مؤقت'); }
@@ -1209,6 +1364,7 @@ function init() {
     }
   });
   $('#btnStop').addEventListener('click', () => {
+    readyStop();
     player.stop();
     setPlaying(false);
     setBar(0);
@@ -1341,12 +1497,18 @@ function init() {
     if (res.outcome === 'accepted') toast('اتثبّت على الشاشة الرئيسية');
   });
 
-  // أول مرة: لو الجهاز فيه أصوات عربية نخلي صوت التليفون هو الافتراضي
-  if (!LS.get('seen', false)) {
-    LS.set('seen', true);
-    settings.engine = settings.defEngine || 'phone';
-    saveSettings(); applyEngineUI();
-  }
+  // لو الجهاز مفيهوش صوت عربي، «صوت جاهز» يبقى الافتراضي (إلا لو المستخدم اختار بنفسه)
+  setTimeout(() => {
+    const hasArabic = phoneVoices.some(v => /^ar/i.test(v.lang));
+    if (!LS.get('engineChosen', false)) {
+      settings.engine = hasArabic ? (settings.defEngine || 'phone') : 'ready';
+      saveSettings();
+    }
+    applyEngineUI(); renderDiag();
+    if (!hasArabic && settings.engine === 'ready') {
+      setStatus('مفيش صوت عربي على الجهاز — شغّلنا «صوت جاهز» تلقائيًا عشان تسمع فورًا.', 'ok');
+    }
+  }, 1500);
 }
 
 document.addEventListener('DOMContentLoaded', init);
