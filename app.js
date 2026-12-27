@@ -567,13 +567,8 @@ function applyEngineUI() {
     ? 'صوت التليفون — مجاني وفوري'
     : (settings.apiKey ? 'Gemini — لهجات ونبرة وتنزيل ملف' : 'Gemini — محتاج مفتاح من الإعدادات');
   const dl = $('#btnDownload');
-  if (e === 'phone') {
-    dl.disabled = true;
-    dl.title = 'التنزيل متاح مع Gemini';
-  } else {
-    dl.disabled = !player.current;
-    dl.title = '';
-  }
+  dl.disabled = false;
+  dl.title = e === 'phone' ? 'التنزيل متاح مع Gemini' : '';
 }
 
 /* ---------------- واجهة: الاستوديو ---------------- */
