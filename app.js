@@ -4,7 +4,7 @@
 
 'use strict';
 
-const VERSION = 'v1.7';
+const VERSION = 'v1.8';
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const MAX_CHARS = 20000;
 
@@ -798,6 +798,7 @@ async function geminiOne(text, { voice, style, model, key }) {
   });
   if (!res.ok) {
     let detail = '';
+    try { console.error('[nabra] Gemini', res.status); } catch (e) {}
     try {
       const raw = await res.text();
       try {
@@ -837,13 +838,17 @@ function extractAudio(json) {
 }
 
 function geminiErrorText(status, detail) {
-  const d = (detail || '').toLowerCase();
-  if (status === 400 && d.includes('api key')) return 'المفتاح مش صحيح. راجع المفتاح في الإعدادات.';
-  if (status === 401 || status === 403) return 'المفتاح مرفوض أو مش مفعّل عليه الموديل. اتأكد من المفتاح في Google AI Studio.';
-  if (status === 429) return 'وصلت لحد الاستخدام المجاني دلوقتي. استنى شوية أو استخدم صوت التليفون.';
-  if (status === 404) return 'الموديل مش متاح على المفتاح ده. جرّب الموديل التاني من الإعدادات.';
-  if (status >= 500) return 'سيرفر Gemini مش مستقر دلوقتي. جرّب تاني بعد شوية.';
-  return `Gemini رجّع خطأ (${status})${detail ? ': ' + detail.slice(0, 160) : ''}`;
+  const raw = String(detail || '').trim();
+  const d = raw.toLowerCase();
+  let msg;
+  if (status === 400 && d.includes('api key')) msg = 'المفتاح مش صحيح أو منتهي.';
+  else if (status === 401 || status === 403) msg = 'المفتاح مرفوض، أو الموديل مش مفعّل على المشروع.';
+  else if (status === 429) msg = 'وصلت لحد الاستخدام المجاني دلوقتي — استنى شوية أو استخدم صوت التليفون.';
+  else if (status === 404) msg = 'الموديل مش متاح على المفتاح ده — جرّب الموديل التاني من الإعدادات.';
+  else if (status >= 500) msg = 'سيرفر Gemini مش مستقر دلوقتي — جرّب تاني بعد شوية.';
+  else msg = `Gemini رجّع خطأ ${status}.`;
+  // نعرض نص جوجل نفسه عشان نعرف السبب بدل التخمين
+  return raw ? `${msg} — رد جوجل: ${raw.slice(0, 180)}` : msg;
 }
 
 /* يولّد صوت Gemini لنص طويل على أجزاء ويجمعهم */
@@ -855,7 +860,7 @@ async function geminiSpeak(text, opts, onProgress) {
   const blobs = [];
   for (let i = 0; i < chunks.length; i++) {
     if (onProgress) onProgress(i, chunks.length);
-    blobs.push(await geminiOne(chunks[i], opts));
+    blobs.push(await geminiOne(chunks[i], Object.assign({}, opts, { key: key })));
   }
   if (onProgress) onProgress(chunks.length, chunks.length);
   return blobs.length === 1 ? blobs[0] : await mergeWavs(blobs, 260);
