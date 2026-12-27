@@ -76,37 +76,6 @@
           <select id="voiceSelect"></select>
           <p class="note" id="voiceNote">لو مفيش أصوات عربية في القايمة، نزّل «Google تحويل النص إلى كلام» من إعدادات التليفون ← اللغة والإدخال ← إخراج تحويل النص لكلام.</p>
 
-          <div class="diag" id="diag">
-            <div class="diag-head">
-              <span>تشخيص الصوت</span>
-              <span class="dot" id="diagDot" title="حالة الصوت"></span>
-            </div>
-            <div class="diag-grid">
-              <div><span>الأصوات المتاحة</span><b id="diagVoices">—</b></div>
-              <div><span>منها عربي</span><b id="diagArabic">—</b></div>
-              <div><span>المحرّك</span><b id="diagEngine">—</b></div>
-              <div><span>الصوت المختار</span><b id="diagSelected">—</b></div>
-              <div><span>المحرّك الشغال</span><b id="diagEngineNow">—</b></div>
-              <div><span>صوت جاهز</span><b id="diagReady">متاح دايمًا</b></div>
-            </div>
-            <div class="row gap wrap">
-              <button id="btnDiagTest" class="btn small">🔊 جرّب صوت</button>
-              <button id="btnDiagReady" class="btn small accent">صوت جاهز</button>
-              <button id="btnDiagGemini" class="btn small ghost" hidden>افتح Gemini</button>
-            </div>
-            <div class="status" id="diagStatus"></div>
-            <div class="diag-help" id="diagHelp" hidden>
-              <b>مفيش صوت عربي على الجهاز — الصوت مش هيشتغل غير لما تحل دي:</b>
-              <ol>
-                <li>إعدادات التليفون ← اللغة والإدخال (أو «إدارة الجهاز»).</li>
-                <li>← إخراج تحويل النص إلى كلام ← «Google تحويل النص إلى كلام».</li>
-                <li>← تثبيت بيانات الصوت ← اختار «العربية» (مصر) ونزّلها.</li>
-                <li>ارجع هنا واعمل تحديث للصفحة، ولو لسه مفيش: اقفل البرنامج وافتحه تاني.</li>
-              </ol>
-              <span>أسرع حل من غير أي تثبيت: اختار محرّك <b>«صوت جاهز»</b> من فوق وشغّل — بيشتغل بصوت جوجل من النت. أو حط مفتاح Gemini من «الإعدادات» لصوت بلهجة ونبرة وتنزيل ملف.</span>
-            </div>
-          </div>
-
 
           <div class="slider-row">
             <label for="rate">السرعة <b id="rateVal">1.0×</b></label>
@@ -158,6 +127,37 @@
           </select>
           <p class="note">Gemini بيدّي لهجات (مصري/سعودي/مغربي) ونبرة عاطفية وتنزيل ملف صوت. محتاج مفتاح من إعدادات جوجل، والطبقة المجانية شغالة.</p>
         </div>
+
+          <div class="diag" id="diag">
+            <div class="diag-head">
+              <span>تشخيص الصوت</span>
+              <span class="dot" id="diagDot" title="حالة الصوت"></span>
+            </div>
+            <div class="diag-grid">
+              <div><span>الأصوات المتاحة</span><b id="diagVoices">—</b></div>
+              <div><span>منها عربي</span><b id="diagArabic">—</b></div>
+              <div><span>المحرّك</span><b id="diagEngine">—</b></div>
+              <div><span>الصوت المختار</span><b id="diagSelected">—</b></div>
+              <div><span>المحرّك الشغال</span><b id="diagEngineNow">—</b></div>
+              <div><span>صوت جاهز</span><b id="diagReady">متاح دايمًا</b></div>
+            </div>
+            <div class="row gap wrap">
+              <button id="btnDiagTest" class="btn small">🔊 جرّب صوت</button>
+              <button id="btnDiagReady" class="btn small accent">صوت جاهز</button>
+              <button id="btnDiagGemini" class="btn small ghost" hidden>افتح Gemini</button>
+            </div>
+            <div class="status" id="diagStatus"></div>
+            <div class="diag-help" id="diagHelp" hidden>
+              <b>مفيش صوت عربي على الجهاز — الصوت مش هيشتغل غير لما تحل دي:</b>
+              <ol>
+                <li>إعدادات التليفون ← اللغة والإدخال (أو «إدارة الجهاز»).</li>
+                <li>← إخراج تحويل النص إلى كلام ← «Google تحويل النص إلى كلام».</li>
+                <li>← تثبيت بيانات الصوت ← اختار «العربية» (مصر) ونزّلها.</li>
+                <li>ارجع هنا واعمل تحديث للصفحة، ولو لسه مفيش: اقفل البرنامج وافتحه تاني.</li>
+              </ol>
+              <span>أسرع حل من غير أي تثبيت: اختار محرّك <b>«صوت جاهز»</b> من فوق وشغّل — بيشتغل بصوت جوجل من النت. أو حط مفتاح Gemini من «الإعدادات» لصوت بلهجة ونبرة وتنزيل ملف.</span>
+            </div>
+          </div>
 
         <div class="play-row">
           <button id="btnPlay" class="btn primary">▶ تشغيل</button>
