@@ -555,9 +555,11 @@ function phoneStop() {
 
 
 /* ---------------- محرّك «صوت جاهز» (جوجل مباشر) ---------------- */
+// ملاحظة مهمة: translate.google.com بيرد على طلبات cross-site لما يكون فيه Range
+// (وده اللي عنصر <audio> بيبعته)، لكن translate.googleapis.com بيرفض cross-site.
 const READY_HOSTS = [
-  'https://translate.googleapis.com/translate_tts',
-  'https://translate.google.com/translate_tts'
+  'https://translate.google.com/translate_tts',
+  'https://translate.googleapis.com/translate_tts'
 ];
 let readyHostIdx = 0;
 
