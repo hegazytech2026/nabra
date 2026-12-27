@@ -1,0 +1,1214 @@
+/* ===== نبرة — app.js =====
+   برنامج تحويل النص لصوت عربي. محرّكان: صوت التليفون (Web Speech API) و Gemini TTS.
+   كل البيانات على الجهاز: الإعدادات في localStorage والتسجيلات في IndexedDB. */
+
+'use strict';
+
+const VERSION = 'v1';
+const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
+const MAX_CHARS = 20000;
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+
+/* ---------------- التخزين ---------------- */
+const LS = {
+  get(k, d) {
+    try { const v = localStorage.getItem('nabra:' + k); return v === null ? d : JSON.parse(v); }
+    catch (e) { return d; }
+  },
+  set(k, v) {
+    try { localStorage.setItem('nabra:' + k, JSON.stringify(v)); } catch (e) {}
+  },
+  del(k) { try { localStorage.removeItem('nabra:' + k); } catch (e) {} }
+};
+
+const settings = Object.assign({
+  engine: 'phone',
+  defEngine: 'phone',
+  apiKey: '',
+  model: 'gemini-3.8-flash-tts',
+  voiceURI: '',
+  gVoice: 'Kore',
+  gStyle: '',
+  gRate: 2,
+  rate: 1,
+  pitch: 1
+}, LS.get('settings', {}));
+
+function saveSettings() { LS.set('settings', settings); }
+
+/* ---------------- أصوات Gemini ---------------- */
+const GEMINI_VOICES = [
+  ['Kore', 'كور — رزين وواضح'],
+  ['Charon', 'كارون — معلوماتي'],
+  ['Puck', 'باك — مرح وحيوي'],
+  ['Fenrir', 'فنرير — متحمّس'],
+  ['Aoede', 'إيدي — شابة خفيفة'],
+  ['Leda', 'ليدا — صغيرة'],
+  ['Sulafat', 'سولافات — دافئ'],
+  ['Achird', 'أتشيرد — ودود'],
+  ['Algenib', 'ألجنيب — صوت خشن'],
+  ['Gacrux', 'جاكروكس — ناضج'],
+  ['Alnilam', 'ألنيلام — رزين عميق'],
+  ['Schedar', 'شيدار — متوازن'],
+  ['Orus', 'أوروس — حازم'],
+  ['Zephyr', 'زيفير — مشرق'],
+  ['Callirrhoe', 'كاليرهو — هادي'],
+  ['Autonoe', 'أوتونوي — مشرق'],
+  ['Enceladus', 'إنسيلادوس — نفسي'],
+  ['Iapetus', 'إيابيتوس — صافي'],
+  ['Umbriel', 'أومبريل — هادي'],
+  ['Algieba', 'ألجيبا — ناعم'],
+  ['Despina', 'ديسبينا — ناعم'],
+  ['Erinome', 'إرينومي — صافي'],
+  ['Rasalgethi', 'راسالجيثي — معلوماتي'],
+  ['Laomedeia', 'لاوميديا — حيوي'],
+  ['Achernar', 'أخرنار — ناعم'],
+  ['Pulcherrima', 'بولكيريما — جسور'],
+  ['Zubenelgenubi', 'زوبينلجينوبي — عفوي'],
+  ['Vindemiatrix', 'فينديمياتريكس — رقيق'],
+  ['Sadachbia', 'ساداكبيا — حيوي'],
+  ['Sadaltager', 'سادالتاجر — واسع المعرفة']
+];
+
+/* ---------------- الشخصيات ---------------- */
+const DEFAULT_CHARS = [
+  { id: 'news', em: '📺', name: 'مذيع أخبار', desc: 'رسمي وواضح', gVoice: 'Charon', style: 'رسمي وواضح، إيقاع نشرة أخبار، نطق سليم', rate: 0.95, pitch: 0.95 },
+  { id: 'story', em: '📖', name: 'راوي قصص', desc: 'هادي ومشوّق', gVoice: 'Algenib', style: 'حكائي هادي ومشوّق، وقفات درامية', rate: 0.9, pitch: 0.95 },
+  { id: 'kid', em: '🧒', name: 'طفل', desc: 'بريء ومرح', gVoice: 'Leda', style: 'صوت طفل صغير بريء ومرح', rate: 1.05, pitch: 1.5 },
+  { id: 'sport', em: '📣', name: 'معلّق رياضي', desc: 'متحمّس', gVoice: 'Fenrir', style: 'معلّق رياضي متحمّس، إيقاع متسارع', rate: 1.15, pitch: 1.1 },
+  { id: 'sheikh', em: '🕌', name: 'قارئ / شيخ', desc: 'وقور وخاشع', gVoice: 'Gacrux', style: 'تلاوة وقورة خاشعة، إيقاع بطيء متأني', rate: 0.85, pitch: 0.9 },
+  { id: 'teacher', em: '👨‍🏫', name: 'معلّم', desc: 'شرح واضح', gVoice: 'Achird', style: 'شرح ودود واضح، بطيء شوية عشان يفهم', rate: 0.95, pitch: 1 },
+  { id: 'girl', em: '👧', name: 'بنت', desc: 'شابة وحيوية', gVoice: 'Aoede', style: 'صوت بنت شابة لطيفة وحيوية', rate: 1.05, pitch: 1.3 },
+  { id: 'old', em: '👴', name: 'راجل كبير', desc: 'عميق وبطيء', gVoice: 'Alnilam', style: 'صوت راجل كبير عميق وبطيء', rate: 0.85, pitch: 0.8 },
+  { id: 'radio', em: '🎧', name: 'مذيع إذاعي', desc: 'دافئ وقريب', gVoice: 'Sulafat', style: 'دافئ قريب زي مذيع إذاعة', rate: 0.95, pitch: 1 },
+  { id: 'ad', em: '🤲', name: 'معلّق دعائي', desc: 'مؤثر وحماسي', gVoice: 'Puck', style: 'حماسي مؤثر، إعلان دعائي', rate: 1.05, pitch: 1.05 }
+];
+
+function chars() {
+  const over = LS.get('chars', {});
+  return DEFAULT_CHARS.map(c => Object.assign({}, c, over[c.id] || {}));
+}
+function charById(id) { return chars().find(c => c.id === id) || chars()[0]; }
+function saveChar(id, patch) {
+  const over = LS.get('chars', {});
+  over[id] = Object.assign({}, over[id] || {}, patch);
+  LS.set('chars', over);
+}
+
+/* ---------------- أدوات صوت ---------------- */
+function b64ToBytes(b64) {
+  const bin = atob(b64);
+  const len = bin.length;
+  const out = new Uint8Array(len);
+  for (let i = 0; i < len; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function parseWav(buffer) {
+  const dv = new DataView(buffer);
+  if (buffer.byteLength < 44) return null;
+  const tag = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
+  if (tag !== 'RIFF') return null;
+  let off = 12, fmt = null, dataOff = 0, dataLen = 0;
+  while (off + 8 <= buffer.byteLength) {
+    const id = String.fromCharCode(dv.getUint8(off), dv.getUint8(off + 1), dv.getUint8(off + 2), dv.getUint8(off + 3));
+    const size = dv.getUint32(off + 4, true);
+    const body = off + 8;
+    if (id === 'fmt ') {
+      fmt = {
+        channels: dv.getUint16(body + 2, true),
+        sampleRate: dv.getUint32(body + 4, true),
+        bits: dv.getUint16(body + 14, true)
+      };
+    } else if (id === 'data') {
+      dataOff = body;
+      dataLen = Math.min(size, buffer.byteLength - body);
+    }
+    off = body + size + (size % 2);
+  }
+  if (!fmt || !dataLen) return null;
+  return { fmt, pcm: new Uint8Array(buffer, dataOff, dataLen) };
+}
+
+function makeWav(pcm, sampleRate = 24000, channels = 1) {
+  const bytes = pcm instanceof Uint8Array ? pcm : new Uint8Array(pcm);
+  const buf = new ArrayBuffer(44 + bytes.length);
+  const dv = new DataView(buf);
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+  str(0, 'RIFF');
+  dv.setUint32(4, 36 + bytes.length, true);
+  str(8, 'WAVE');
+  str(12, 'fmt ');
+  dv.setUint32(16, 16, true);
+  dv.setUint16(20, 1, true);
+  dv.setUint16(22, channels, true);
+  dv.setUint32(24, sampleRate, true);
+  dv.setUint32(28, sampleRate * channels * 2, true);
+  dv.setUint16(32, channels * 2, true);
+  dv.setUint16(34, 16, true);
+  str(36, 'data');
+  dv.setUint32(40, bytes.length, true);
+  new Uint8Array(buf, 44).set(bytes);
+  return new Blob([buf], { type: 'audio/wav' });
+}
+
+/* يجمع ملفات WAV في ملف واحد بفاصل صمت */
+async function mergeWavs(blobs, gapMs = 300) {
+  const parts = [];
+  let sampleRate = 24000, channels = 1;
+  for (const b of blobs) {
+    const ab = await b.arrayBuffer();
+    const w = parseWav(ab);
+    if (!w) continue;
+    sampleRate = w.fmt.sampleRate || sampleRate;
+    channels = w.fmt.channels || channels;
+    parts.push(w.pcm);
+  }
+  if (!parts.length) throw new Error('مفيش صوت في الرد');
+  const gapBytes = Math.floor(sampleRate * channels * 2 * (gapMs / 1000));
+  let total = 0;
+  parts.forEach(p => { total += p.length; });
+  total += gapBytes * (parts.length - 1);
+  const out = new Uint8Array(total);
+  let pos = 0;
+  parts.forEach((p, i) => {
+    out.set(p, pos);
+    pos += p.length;
+    if (i < parts.length - 1) pos += gapBytes;
+  });
+  return makeWav(out, sampleRate, channels);
+}
+
+function wavDuration(blob) {
+  return blob.arrayBuffer().then(ab => {
+    const w = parseWav(ab);
+    if (!w) return 0;
+    return w.pcm.length / (w.fmt.sampleRate * w.fmt.channels * 2);
+  });
+}
+
+function fmtDur(sec) {
+  if (!isFinite(sec) || sec <= 0) return '—';
+  const m = Math.floor(sec / 60), s = Math.round(sec % 60);
+  return m ? `${m}:${String(s).padStart(2, '0')}` : `${s} ث`;
+}
+
+/* ---------------- تقسيم النص ---------------- */
+function chunkText(text, max = 900) {
+  const clean = String(text || '').replace(/\r/g, '').trim();
+  if (clean.length <= max) return clean ? [clean] : [];
+  const out = [];
+  const paras = clean.split(/\n+/);
+  let cur = '';
+  const pushCur = () => { if (cur.trim()) { out.push(cur.trim()); cur = ''; } };
+  for (const para of paras) {
+    if (para.length > max) {
+      pushCur();
+      const sentences = para.match(/[^.!?؟\n]+[.!?؟]*\s*/g) || [para];
+      for (const s of sentences) {
+        if (s.length > max) {
+          pushCur();
+          for (let i = 0; i < s.length; i += max) out.push(s.slice(i, i + max).trim());
+        } else if ((cur + s).length > max) {
+          pushCur(); cur = s;
+        } else cur += s;
+      }
+    } else if ((cur + '\n' + para).length > max) {
+      pushCur(); cur = para;
+    } else {
+      cur += (cur ? '\n' : '') + para;
+    }
+  }
+  pushCur();
+  return out.filter(Boolean);
+}
+
+/* ---------------- مكتبة الصوت (IndexedDB) ---------------- */
+const DB_NAME = 'nabra-db';
+let dbPromise = null;
+function db() {
+  if (!dbPromise) {
+    dbPromise = new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const d = req.result;
+        if (!d.objectStoreNames.contains('recs')) {
+          const st = d.createObjectStore('recs', { keyPath: 'id' });
+          st.createIndex('created', 'created');
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  return dbPromise;
+}
+async function libPut(rec) {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const tx = d.transaction('recs', 'readwrite');
+    tx.objectStore('recs').put(rec);
+    tx.oncomplete = () => res(rec);
+    tx.onerror = () => rej(tx.error);
+  });
+}
+async function libAll() {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const tx = d.transaction('recs', 'readonly');
+    const rq = tx.objectStore('recs').getAll();
+    rq.onsuccess = () => res((rq.result || []).sort((a, b) => b.created - a.created));
+    rq.onerror = () => rej(rq.error);
+  });
+}
+async function libDel(id) {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const tx = d.transaction('recs', 'readwrite');
+    tx.objectStore('recs').delete(id);
+    tx.oncomplete = () => res();
+    tx.onerror = () => rej(tx.error);
+  });
+}
+
+function downloadBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 20000);
+}
+function safeName(s) {
+  return (String(s || 'نبرة').trim().slice(0, 42).replace(/[\\/:*?"<>|\n\r]+/g, ' ') || 'نبرة');
+}
+
+/* ---------------- التوست ---------------- */
+let toastTimer = null;
+function toast(msg, ms = 2600) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+/* ---------------- أصوات التليفون ---------------- */
+let phoneVoices = [];
+function loadVoices() {
+  if (!('speechSynthesis' in window)) return;
+  const v = speechSynthesis.getVoices();
+  if (!v || !v.length) return;
+  phoneVoices = v.slice().sort((a, b) => {
+    const aa = /^ar/i.test(a.lang) ? 0 : 1, bb = /^ar/i.test(b.lang) ? 0 : 1;
+    if (aa !== bb) return aa - bb;
+    return (a.lang + a.name).localeCompare(b.lang + b.name);
+  });
+  renderVoiceSelect();
+}
+
+function renderVoiceSelect() {
+  const sel = $('#voiceSelect');
+  if (!phoneVoices.length) {
+    sel.innerHTML = '<option value="">مفيش أصوات متاحة على الجهاز</option>';
+    return;
+  }
+  const groups = new Map();
+  phoneVoices.forEach(v => {
+    const key = v.lang || 'other';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(v);
+  });
+  const keys = Array.from(groups.keys()).sort((a, b) => {
+    const aa = /^ar/i.test(a) ? 0 : 1, bb = /^ar/i.test(b) ? 0 : 1;
+    if (aa !== bb) return aa - bb;
+    return a.localeCompare(b);
+  });
+  let html = '';
+  const arCount = keys.filter(k => /^ar/i.test(k)).length;
+  keys.forEach(k => {
+    const label = /^ar/i.test(k) ? `عربي (${k})` : k;
+    html += `<optgroup label="${label}">`;
+    groups.get(k).forEach(v => {
+      const sel2 = v.voiceURI === settings.voiceURI ? ' selected' : '';
+      html += `<option value="${v.voiceURI}"${sel2}>${v.name}${v.localService ? '' : ' ☁'}</option>`;
+    });
+    html += '</optgroup>';
+  });
+  sel.innerHTML = html;
+  if (!settings.voiceURI || !phoneVoices.some(v => v.voiceURI === settings.voiceURI)) {
+    const ar = phoneVoices.find(v => /^ar/i.test(v.lang)) || phoneVoices[0];
+    if (ar) { settings.voiceURI = ar.voiceURI; saveSettings(); sel.value = ar.voiceURI; }
+  }
+  const note = $('#voiceNote');
+  if (note) {
+    if (!arCount) {
+      note.hidden = false;
+      note.textContent = 'مفيش صوت عربي على الجهاز. نزّل «Google تحويل النص إلى كلام» من إعدادات التليفون ← اللغة والإدخال ← إخراج تحويل النص لكلام. على اللاب: إعدادات ويندوز ← الوقت واللغة ← الكلام ← إضافة أصوات عربية.';
+    } else {
+      note.hidden = true;
+    }
+  }
+}
+
+if ('speechSynthesis' in window) {
+  loadVoices();
+  speechSynthesis.onvoiceschanged = loadVoices;
+  setTimeout(loadVoices, 300);
+  setTimeout(loadVoices, 1200);
+}
+
+/* ---------------- محرّك صوت التليفون ---------------- */
+const phone = {
+  queue: [],
+  idx: 0,
+  speaking: false,
+  paused: false,
+  onDone: null,
+  onProgress: null
+};
+
+function phoneSpeak(text, opts = {}) {
+  return new Promise((resolve, reject) => {
+    if (!('speechSynthesis' in window)) return reject(new Error('المتصفح ده مش بيدعم النطق'));
+    const parts = chunkText(text, 190);
+    if (!parts.length) return reject(new Error('اكتب نص الأول'));
+    const voice = phoneVoices.find(v => v.voiceURI === (opts.voiceURI || settings.voiceURI)) ||
+      phoneVoices.find(v => /^ar/i.test(v.lang)) || phoneVoices[0];
+    if (!voice) return reject(new Error('مفيش صوت متاح على الجهاز'));
+
+    phone.queue = parts;
+    phone.idx = 0;
+    phone.speaking = true;
+    phone.paused = false;
+    phone.onDone = resolve;
+
+    const next = () => {
+      if (!phone.speaking) return;
+      if (phone.idx >= phone.queue.length) {
+        phone.speaking = false;
+        const cb = phone.onDone; phone.onDone = null;
+        if (cb) cb();
+        return;
+      }
+      const part = phone.queue[phone.idx];
+      const u = new SpeechSynthesisUtterance(part);
+      u.voice = voice;
+      u.lang = voice.lang;
+      u.rate = opts.rate || settings.rate;
+      u.pitch = opts.pitch || settings.pitch;
+      u.volume = 1;
+      u.onend = () => { phone.idx++; if (phone.onProgress) phone.onProgress(phone.idx, phone.queue.length); setTimeout(next, 60); };
+      u.onerror = (e) => {
+        if (e && (e.error === 'interrupted' || e.error === 'canceled')) return;
+        phone.speaking = false;
+        const cb = phone.onDone; phone.onDone = null;
+        if (cb) cb();
+      };
+      try { speechSynthesis.speak(u); } catch (err) { phone.speaking = false; reject(err); }
+    };
+    try { speechSynthesis.cancel(); } catch (e) {}
+    setTimeout(next, 80);
+  });
+}
+
+function phoneStop() {
+  phone.speaking = false;
+  phone.paused = false;
+  try { speechSynthesis.cancel(); } catch (e) {}
+  const cb = phone.onDone; phone.onDone = null;
+  if (cb) cb();
+}
+
+/* ---------------- محرّك Gemini ---------------- */
+async function geminiOne(text, { voice, style, model, key }) {
+  const annotations = [{ type: 'speech_metadata', style: style || '' }];
+  const body = {
+    model: model || settings.model,
+    input: [{
+      type: 'user_input',
+      content: [{ type: 'text', text: text, annotations }]
+    }],
+    response_format: { type: 'audio', mime_type: 'audio/wav' },
+    generation_config: { speech_config: [{ voice: voice || 'Kore' }] }
+  };
+  const res = await fetch(GEMINI_ENDPOINT, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) {
+    let detail = '';
+    try {
+      const j = await res.json();
+      detail = (j.error && (j.error.message || j.error.status)) || '';
+    } catch (e) {}
+    throw new Error(geminiErrorText(res.status, detail));
+  }
+  const json = await res.json();
+  const found = extractAudio(json);
+  if (!found) throw new Error('Gemini رجّع رد من غير صوت. جرّب نص أقصر أو موديل تاني.');
+  let bytes = b64ToBytes(found.data);
+  if (found.mime && /l16|pcm/i.test(found.mime) || !(bytes[0] === 0x52 && bytes[1] === 0x49)) {
+    bytes = new Uint8Array(await makeWav(bytes, 24000, 1).arrayBuffer());
+  }
+  return new Blob([bytes], { type: 'audio/wav' });
+}
+
+function extractAudio(json) {
+  const steps = json.steps || json.outputs || [];
+  let last = null;
+  for (const st of steps) {
+    const content = st.content || st.outputs || [];
+    if (!Array.isArray(content)) continue;
+    for (const c of content) {
+      if (c && c.type === 'audio' && c.data) last = { data: c.data, mime: c.mime_type || 'audio/wav' };
+    }
+  }
+  if (!last && json.output_audio && json.output_audio.data) {
+    last = { data: json.output_audio.data, mime: json.output_audio.mime_type || 'audio/wav' };
+  }
+  return last;
+}
+
+function geminiErrorText(status, detail) {
+  const d = (detail || '').toLowerCase();
+  if (status === 400 && d.includes('api key')) return 'المفتاح مش صحيح. راجع المفتاح في الإعدادات.';
+  if (status === 401 || status === 403) return 'المفتاح مرفوض أو مش مفعّل عليه الموديل. اتأكد من المفتاح في Google AI Studio.';
+  if (status === 429) return 'وصلت لحد الاستخدام المجاني دلوقتي. استنى شوية أو استخدم صوت التليفون.';
+  if (status === 404) return 'الموديل مش متاح على المفتاح ده. جرّب الموديل التاني من الإعدادات.';
+  if (status >= 500) return 'سيرفر Gemini مش مستقر دلوقتي. جرّب تاني بعد شوية.';
+  return `Gemini رجّع خطأ (${status})${detail ? ': ' + detail.slice(0, 160) : ''}`;
+}
+
+/* يولّد صوت Gemini لنص طويل على أجزاء ويجمعهم */
+async function geminiSpeak(text, opts, onProgress) {
+  const key = settings.apiKey;
+  if (!key) throw new Error('محتاج تحط مفتاح Gemini في الإعدادات الأول');
+  const chunks = chunkText(text, 900);
+  if (!chunks.length) throw new Error('اكتب نص الأول');
+  const blobs = [];
+  for (let i = 0; i < chunks.length; i++) {
+    if (onProgress) onProgress(i, chunks.length);
+    blobs.push(await geminiOne(chunks[i], opts));
+  }
+  if (onProgress) onProgress(chunks.length, chunks.length);
+  return blobs.length === 1 ? blobs[0] : await mergeWavs(blobs, 260);
+}
+
+/* ---------------- المشغّل ---------------- */
+const player = {
+  audio: null,
+  url: null,
+  current: null, // آخر ملف متولّد
+  stop() {
+    if (this.audio) {
+      try { this.audio.pause(); } catch (e) {}
+      this.audio = null;
+    }
+    phoneStop();
+  },
+  play(blob) {
+    this.stop();
+    if (this.url) URL.revokeObjectURL(this.url);
+    this.url = URL.createObjectURL(blob);
+    const a = new Audio(this.url);
+    this.audio = a;
+    a.onended = () => setPlaying(false);
+    a.onerror = () => setPlaying(false);
+    a.play().catch(err => {
+      setStatus('المتصفح رفض التشغيل التلقائي. اضغط «تشغيل» تاني.', 'err');
+      setPlaying(false);
+    });
+    return a;
+  },
+  pause() { if (this.audio) { this.audio.paused ? this.audio.play() : this.audio.pause(); } },
+  isPaused() { return this.audio ? this.audio.paused : false; }
+};
+
+/* ---------------- واجهة: الحالة ---------------- */
+function setStatus(msg, kind = '') {
+  const el = $('#status');
+  el.textContent = msg || '';
+  el.className = 'status' + (kind ? ' ' + kind : '');
+}
+function setDlgStatus(msg, kind = '') {
+  const el = $('#dlgStatus');
+  el.textContent = msg || '';
+  el.className = 'status' + (kind ? ' ' + kind : '');
+}
+function setBar(pct, which = '#progressBar') {
+  const el = $(which);
+  if (el) el.style.width = Math.max(0, Math.min(100, pct)) + '%';
+}
+function setPlaying(on) {
+  $('#btnPlay').textContent = on ? '▶ تشغيل' : '▶ تشغيل';
+  $('#btnPause').disabled = !on;
+  $('#btnStop').disabled = !on;
+}
+function setDlgPlaying(on) {
+  $('#btnPauseDialogue').disabled = !on;
+  $('#btnStopDialogue').disabled = !on;
+}
+
+/* ---------------- الحالة: محرّك ---------------- */
+function currentEngine() { return settings.engine; }
+
+function applyEngineUI() {
+  const e = currentEngine();
+  $$('.seg').forEach(b => b.classList.toggle('active', b.dataset.engine === e));
+  $('#box-phone').hidden = e !== 'phone';
+  $('#box-gemini').hidden = e !== 'gemini';
+  $('#engineHint').textContent = e === 'phone'
+    ? 'صوت التليفون — مجاني وفوري'
+    : (settings.apiKey ? 'Gemini — لهجات ونبرة وتنزيل ملف' : 'Gemini — محتاج مفتاح من الإعدادات');
+  const dl = $('#btnDownload');
+  if (e === 'phone') {
+    dl.disabled = true;
+    dl.title = 'التنزيل متاح مع Gemini';
+  } else {
+    dl.disabled = !player.current;
+    dl.title = '';
+  }
+}
+
+/* ---------------- واجهة: الاستوديو ---------------- */
+const SAMPLES = {
+  news: 'افتتح الرئيس اليوم أعمال المؤتمر الاقتصادي السنوي، بحضور عدد من الوزراء ورجال الأعمال. وقال المتحدث الرسمي إن المؤتمر يناقش خطة الحكومة لدعم الصناعة المحلية وزيادة الصادرات خلال العام القادم.',
+  ad: 'عايز تتعلم إنجليزي من غير ما تسيب شغلك؟ معانا هتتكلم من أول أسبوع، وبسعر أقل من نص السعر. سجّل دلوقتي وخد أول حصة مجانًا. الفرصة مش هتستنى حد!',
+  story: 'في قرية صغيرة على طرف الصحرا، كان فيه ولد اسمه يوسف، بيقعد كل ليلة فوق سطح بيتهم يعد النجوم. جده كان بيقوله: يا يوسف، كل نجمة دي حكاية، وكل حكاية محتاجة حد يحكيها. وكبر يوسف، وبقى هو اللي بيحكي.',
+  lesson: 'النهاردة هنشرح الفرق بين المصاريف الثابتة والمصاريف المتغيرة. المصاريف الثابتة هي اللي بتتدفع كل شهر بنفس القيمة، زي الإيجار. أما المتغيرة فبتتغير على حسب الاستخدام، زي فاتورة الكهربا والمواصلات.'
+};
+
+function updateCharCount() {
+  const t = $('#txt').value;
+  $('#charCount').textContent = t.length.toLocaleString('ar-EG') + ' حرف';
+  const est = Math.round(t.length / 14);
+  if (t.length > MAX_CHARS) {
+    setStatus(`النص طويل أوي (${t.length}). أقصى حاجة ${MAX_CHARS} حرف.`, 'err');
+  }
+}
+
+function renderCharStrip() {
+  const strip = $('#charStrip');
+  strip.innerHTML = chars().map(c => `
+    <div class="char-card" data-char="${c.id}" title="${c.desc}">
+      <span class="em">${c.em}</span>
+      <div class="nm">${c.name}</div>
+      <div class="sub">${c.desc}</div>
+    </div>`).join('');
+  strip.querySelectorAll('[data-char]').forEach(el => {
+    el.addEventListener('click', () => applyCharacter(el.dataset.char, true));
+  });
+}
+
+function applyCharacter(id, announce) {
+  const c = charById(id);
+  settings.gVoice = c.gVoice;
+  settings.gStyle = c.style;
+  settings.rate = c.rate;
+  settings.pitch = c.pitch;
+  saveSettings();
+  $('#gVoice').value = c.gVoice;
+  $('#gStyle').value = c.style;
+  $('#rate').value = c.rate; $('#rateVal').textContent = c.rate.toFixed(1) + '×';
+  $('#pitch').value = c.pitch; $('#pitchVal').textContent = c.pitch.toFixed(1);
+  $$('.char-card').forEach(el => el.classList.toggle('on', el.dataset.char === id));
+  if (announce) toast(`اتظبطت شخصية «${c.name}»`);
+}
+
+/* ---------------- تشغيل / تنزيل ---------------- */
+let busy = false;
+
+async function doPlay() {
+  const text = $('#txt').value.trim();
+  if (!text) { setStatus('اكتب نص الأول', 'err'); return; }
+  if (text.length > MAX_CHARS) { setStatus(`النص أطول من ${MAX_CHARS} حرف. قصّره شوية.`, 'err'); return; }
+  if (busy) { setStatus('فيه حاجة شغالة دلوقتي...', 'err'); return; }
+  player.stop();
+  setPlaying(true);
+  setBar(0);
+
+  if (currentEngine() === 'phone') {
+    setStatus('بيتكلم...');
+    phone.onProgress = (i, n) => setBar(n ? (i / n) * 100 : 0);
+    try {
+      await phoneSpeak(text, { rate: settings.rate, pitch: settings.pitch, voiceURI: settings.voiceURI });
+      setStatus('خلص.', 'ok');
+    } catch (err) {
+      setStatus(err.message, 'err');
+    } finally {
+      setPlaying(false);
+      setBar(100);
+      setTimeout(() => setBar(0), 900);
+    }
+    return;
+  }
+
+  // Gemini
+  busy = true;
+  setStatus('بيجهّز الصوت من Gemini...');
+  try {
+    const blob = await geminiSpeak(text, {
+      voice: settings.gVoice,
+      style: composeStyle(),
+      model: settings.model
+    }, (i, n) => {
+      setStatus(`بيجهّز الجزء ${i + 1} من ${n}...`);
+      setBar(n ? (i / n) * 100 : 0);
+    });
+    player.current = blob;
+    const dur = await wavDuration(blob);
+    const name = 'نبرة-' + safeName(text.slice(0, 24));
+    await libPut({
+      id: 'r' + Date.now(), name, created: Date.now(), dur,
+      size: blob.size, engine: 'gemini', voice: settings.gVoice,
+      text: text.slice(0, 300), blob
+    });
+    player.play(blob);
+    $('#btnDownload').disabled = false;
+    setStatus(`تم — الصوت جاهز (${fmtDur(dur)}). تقدر تنزّله.`, 'ok');
+    setBar(100);
+    renderLibrary();
+  } catch (err) {
+    setStatus(err.message || 'حصل خطأ', 'err');
+    setPlaying(false);
+  } finally {
+    busy = false;
+  }
+}
+
+function composeStyle() {
+  const base = ($('#gStyle').value || '').trim();
+  const pace = ['speaking slowly and calmly', '', 'speaking at a normal pace', 'speaking slightly faster', 'speaking rapidly with energy'][Number($('#gRate').value)] || '';
+  return [base, pace].filter(Boolean).join(', ');
+}
+
+function doDownload() {
+  if (currentEngine() === 'phone') {
+    setStatus('التنزيل متاح مع محرّك Gemini بس — المتصفح مش بيسمح بتسجيل صوت التليفون. حوّل على Gemini من فوق وحمّل الملف.', 'err');
+    toast('التنزيل مع Gemini بس');
+    return;
+  }
+  if (!player.current) { setStatus('اعمل الصوت الأول بعدين نزّله.', 'err'); return; }
+  const name = 'نبرة-' + safeName($('#txt').value.slice(0, 24)) + '.wav';
+  downloadBlob(player.current, name);
+  toast('بننزّل الملف: ' + name);
+}
+
+/* ---------------- استوديو الحوار ---------------- */
+let lines = LS.get('lines', [
+  { id: 'l1', charId: 'news', text: 'أهلاً بيك في نبرة. النهاردة عندنا حوار بين شخصيتين مختلفتين.' },
+  { id: 'l2', charId: 'kid', text: 'أنا صوت طفل، وبحب أسمع القصص قبل ما أنام!' }
+]);
+
+function saveLines() { LS.set('lines', lines); }
+
+function renderLines() {
+  const box = $('#lines');
+  const cs = chars();
+  box.innerHTML = lines.map((l, i) => `
+    <div class="line" data-id="${l.id}">
+      <div class="line-top">
+        <span class="line-num">${i + 1}</span>
+        <select data-act="char" data-id="${l.id}">
+          ${cs.map(c => `<option value="${c.id}"${c.id === l.charId ? ' selected' : ''}>${c.em} ${c.name}</option>`).join('')}
+        </select>
+        <div class="line-tools">
+          <button class="mini-btn" data-act="up" data-id="${l.id}" title="فوق">↑</button>
+          <button class="mini-btn" data-act="down" data-id="${l.id}" title="تحت">↓</button>
+          <button class="mini-btn danger" data-act="del" data-id="${l.id}" title="امسح">✕</button>
+        </div>
+      </div>
+      <textarea data-act="text" data-id="${l.id}" placeholder="كلام الشخصية دي...">${l.text || ''}</textarea>
+    </div>`).join('');
+
+  box.querySelectorAll('[data-act]').forEach(el => {
+    const id = el.dataset.id;
+    const idx = lines.findIndex(x => x.id === id);
+    if (el.dataset.act === 'char') {
+      el.addEventListener('change', () => { lines[idx].charId = el.value; saveLines(); });
+    } else if (el.dataset.act === 'text') {
+      el.addEventListener('input', () => { lines[idx].text = el.value; saveLines(); });
+    } else if (el.dataset.act === 'del') {
+      el.addEventListener('click', () => {
+        if (lines.length <= 1) return toast('لازم سطر واحد على الأقل');
+        lines.splice(idx, 1); saveLines(); renderLines();
+      });
+    } else if (el.dataset.act === 'up' && idx > 0) {
+      el.addEventListener('click', () => {
+        [lines[idx - 1], lines[idx]] = [lines[idx], lines[idx - 1]];
+        saveLines(); renderLines();
+      });
+    } else if (el.dataset.act === 'down' && idx < lines.length - 1) {
+      el.addEventListener('click', () => {
+        [lines[idx + 1], lines[idx]] = [lines[idx], lines[idx + 1]];
+        saveLines(); renderLines();
+      });
+    }
+  });
+}
+
+async function playDialogue() {
+  const valid = lines.filter(l => (l.text || '').trim());
+  if (!valid.length) { setDlgStatus('اكتب سطر واحد على الأقل', 'err'); return; }
+  player.stop();
+  setDlgPlaying(true);
+
+  if (currentEngine() === 'phone') {
+    setDlgStatus('بيتكلم...');
+    try {
+      for (let i = 0; i < valid.length; i++) {
+        const c = charById(valid[i].charId);
+        setDlgStatus(`السطر ${i + 1} من ${valid.length} — ${c.name}`);
+        setBar(((i) / valid.length) * 100, '#dlgBar');
+        await phoneSpeak(valid[i].text, { rate: c.rate, pitch: c.pitch, voiceURI: settings.voiceURI });
+        await new Promise(r => setTimeout(r, 320));
+      }
+      setDlgStatus('خلص الحوار.', 'ok');
+      setBar(100, '#dlgBar');
+    } catch (err) {
+      setDlgStatus(err.message, 'err');
+    } finally {
+      setDlgPlaying(false);
+      setTimeout(() => setBar(0, '#dlgBar'), 900);
+    }
+    return;
+  }
+
+  // Gemini: ملف واحد
+  await renderDialogueToFile();
+}
+
+async function renderDialogueToFile() {
+  const valid = lines.filter(l => (l.text || '').trim());
+  if (!valid.length) { setDlgStatus('اكتب سطر واحد على الأقل', 'err'); return; }
+  if (!settings.apiKey) { setDlgStatus('محتاج مفتاح Gemini في الإعدادات عشان تعمل ملف واحد', 'err'); return; }
+  if (busy) { setDlgStatus('فيه حاجة شغالة دلوقتي...', 'err'); return; }
+  busy = true;
+  setDlgPlaying(true);
+  try {
+    const blobs = [];
+    for (let i = 0; i < valid.length; i++) {
+      const c = charById(valid[i].charId);
+      setDlgStatus(`بيجهّز السطر ${i + 1} من ${valid.length} — ${c.name}`);
+      setBar((i / valid.length) * 100, '#dlgBar');
+      const one = await geminiSpeak(valid[i].text, {
+        voice: c.gVoice, style: c.style + (Number($('#gRate').value) === 2 ? '' : ', ' + composeStyle()), model: settings.model
+      });
+      blobs.push(one);
+    }
+    const merged = await mergeWavs(blobs, 380);
+    const dur = await wavDuration(merged);
+    const name = 'حوار-نبرة-' + safeName(valid[0].text.slice(0, 20));
+    await libPut({
+      id: 'r' + Date.now(), name, created: Date.now(), dur,
+      size: merged.size, engine: 'gemini', voice: 'حوار',
+      text: valid.map(l => l.text).join(' / ').slice(0, 300), blob: merged
+    });
+    player.current = merged;
+    player.play(merged);
+    $('#btnDownload').disabled = false;
+    setDlgStatus(`تم — ملف واحد فيه ${valid.length} سطر (${fmtDur(dur)}).`, 'ok');
+    setBar(100, '#dlgBar');
+    renderLibrary();
+  } catch (err) {
+    setDlgStatus(err.message || 'حصل خطأ', 'err');
+  } finally {
+    busy = false;
+    setDlgPlaying(false);
+  }
+}
+
+/* ---------------- الشخصيات ---------------- */
+function renderCharList() {
+  const list = $('#charList');
+  list.innerHTML = chars().map(c => `
+    <div class="char-item" data-id="${c.id}">
+      <div class="char-item-head">
+        <span class="em">${c.em}</span>
+        <div>
+          <div class="nm">${c.name}</div>
+          <div class="desc">${c.desc}</div>
+        </div>
+      </div>
+      <label>صوت Gemini</label>
+      <select data-act="gvoice">${GEMINI_VOICES.map(([id, label]) => `<option value="${id}"${id === c.gVoice ? ' selected' : ''}>${label}</option>`).join('')}</select>
+      <label>النبرة والأداء</label>
+      <input type="text" data-act="style" value="${(c.style || '').replace(/"/g, '&quot;')}">
+      <div class="mini-row">
+        <div>
+          <label>سرعة صوت التليفون</label>
+          <input type="text" inputmode="decimal" data-act="rate" value="${c.rate}">
+        </div>
+        <div>
+          <label>نبرة صوت التليفون</label>
+          <input type="text" inputmode="decimal" data-act="pitch" value="${c.pitch}">
+        </div>
+      </div>
+      <div class="row gap" style="margin-top:10px">
+        <button class="btn small" data-act="test">🔊 اسمعها</button>
+        <button class="btn small ghost" data-act="reset">رجّع الأصلي</button>
+      </div>
+    </div>`).join('');
+
+  list.querySelectorAll('.char-item').forEach(item => {
+    const id = item.dataset.id;
+    const get = act => item.querySelector(`[data-act="${act}"]`);
+    get('gvoice').addEventListener('change', e => { saveChar(id, { gVoice: e.target.value }); renderCharStrip(); });
+    get('style').addEventListener('change', e => { saveChar(id, { style: e.target.value }); renderCharStrip(); });
+    get('rate').addEventListener('change', e => {
+      const v = Math.min(2, Math.max(0.5, parseFloat(e.target.value) || 1));
+      e.target.value = v; saveChar(id, { rate: v });
+    });
+    get('pitch').addEventListener('change', e => {
+      const v = Math.min(2, Math.max(0.5, parseFloat(e.target.value) || 1));
+      e.target.value = v; saveChar(id, { pitch: v });
+    });
+    get('test').addEventListener('click', () => {
+      const c = charById(id);
+      player.stop();
+      if (currentEngine() === 'phone') {
+        phoneSpeak(`أنا ${c.name}. كده شكل صوتي في نبرة.`, { rate: c.rate, pitch: c.pitch }).catch(err => toast(err.message));
+      } else {
+        if (!settings.apiKey) { toast('حط مفتاح Gemini الأول'); return; }
+        toast('بيجهّز عيّنة...');
+        geminiSpeak(`أنا ${c.name}. كده شكل صوتي في نبرة.`, { voice: c.gVoice, style: c.style })
+          .then(b => { player.current = b; player.play(b); $('#btnDownload').disabled = false; })
+          .catch(err => toast(err.message));
+      }
+    });
+    get('reset').addEventListener('click', () => {
+      const over = LS.get('chars', {});
+      delete over[id];
+      LS.set('chars', over);
+      renderCharList(); renderCharStrip(); renderLines();
+      toast('رجع للأصلي');
+    });
+  });
+}
+
+/* ---------------- المكتبة ---------------- */
+async function renderLibrary() {
+  const list = $('#libList');
+  let recs = [];
+  try { recs = await libAll(); } catch (e) { recs = []; }
+  $('#libCount').textContent = recs.length ? `${recs.length} تسجيل` : '';
+  if (!recs.length) {
+    list.innerHTML = '<div class="empty">لسه مفيش تسجيلات. اعمل صوت بـGemini وهيتحفظ هنا تلقائي.</div>';
+  } else {
+    list.innerHTML = recs.map(r => `
+      <div class="lib-item" data-id="${r.id}">
+        <span class="ic">🔊</span>
+        <div class="meta">
+          <div class="nm">${escapeHtml(r.name || 'تسجيل')}</div>
+          <div class="sub">${new Date(r.created).toLocaleString('ar-EG')} · ${fmtDur(r.dur)} · ${(r.size / 1024 / 1024).toFixed(2)} م.ب</div>
+        </div>
+        <button class="mini-btn" data-act="play" title="شغّل">▶</button>
+        <button class="mini-btn" data-act="dl" title="نزّل">⬇</button>
+        <button class="mini-btn danger" data-act="del" title="امسح">✕</button>
+      </div>`).join('');
+    list.querySelectorAll('.lib-item').forEach(item => {
+      const rec = recs.find(r => r.id === item.dataset.id);
+      item.querySelector('[data-act="play"]').addEventListener('click', () => {
+        player.current = rec.blob;
+        player.play(rec.blob);
+        $('#btnDownload').disabled = false;
+        setPlaying(true);
+      });
+      item.querySelector('[data-act="dl"]').addEventListener('click', () => {
+        downloadBlob(rec.blob, (rec.name || 'نبرة') + '.wav');
+      });
+      item.querySelector('[data-act="del"]').addEventListener('click', async () => {
+        await libDel(rec.id);
+        renderLibrary();
+        toast('اتمسح');
+      });
+    });
+  }
+
+  const projects = LS.get('projects', []);
+  const pl = $('#projList');
+  if (!projects.length) {
+    pl.innerHTML = '<div class="empty">مفيش مسودات محفوظة.</div>';
+  } else {
+    pl.innerHTML = projects.map(p => `
+      <div class="lib-item" data-id="${p.id}">
+        <span class="ic" style="background:rgba(242,181,82,.12);color:var(--amber)">📝</span>
+        <div class="meta">
+          <div class="nm">${escapeHtml(p.name || 'مسودة')}</div>
+          <div class="sub">${p.lines.length} سطر · ${new Date(p.created).toLocaleString('ar-EG')}</div>
+        </div>
+        <button class="mini-btn" data-act="open" title="افتح">↗</button>
+        <button class="mini-btn danger" data-act="del" title="امسح">✕</button>
+      </div>`).join('');
+    pl.querySelectorAll('.lib-item').forEach(item => {
+      const p = projects.find(x => x.id === item.dataset.id);
+      item.querySelector('[data-act="open"]').addEventListener('click', () => {
+        lines = p.lines.map(l => Object.assign({}, l));
+        saveLines(); renderLines(); switchView('dialogue');
+        toast('اتفتحت المسودة');
+      });
+      item.querySelector('[data-act="del"]').addEventListener('click', () => {
+        LS.set('projects', projects.filter(x => x.id !== p.id));
+        renderLibrary();
+      });
+    });
+  }
+}
+
+function escapeHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/* ---------------- التنقل ---------------- */
+function switchView(name) {
+  $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
+  $$('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === name));
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (name === 'library') renderLibrary();
+  if (name === 'characters') renderCharList();
+}
+
+/* ---------------- التركيب ---------------- */
+function init() {
+  // صوت Gemini
+  $('#gVoice').innerHTML = GEMINI_VOICES.map(([id, label]) => `<option value="${id}">${label}</option>`).join('');
+  $('#gVoice').value = settings.gVoice;
+  $('#gStyle').value = settings.gStyle;
+  $('#gRate').value = settings.gRate;
+  $('#gRateVal').textContent = ['بطيء جدًا', 'بطيء', 'عادي', 'سريع', 'سريع جدًا'][settings.gRate] || 'عادي';
+  $('#modelSelect').value = settings.model;
+  $('#rate').value = settings.rate;
+  $('#rateVal').textContent = Number(settings.rate).toFixed(1) + '×';
+  $('#pitch').value = settings.pitch;
+  $('#pitchVal').textContent = Number(settings.pitch).toFixed(1);
+  $('#apiKey').value = settings.apiKey || '';
+  $('#defEngine').value = settings.defEngine || 'phone';
+  $('#verHint').textContent = 'النسخة ' + VERSION;
+
+  // النص المحفوظ
+  $('#txt').value = LS.get('draft', '');
+  updateCharCount();
+
+  applyEngineUI();
+  renderCharStrip();
+  renderLines();
+  renderCharList();
+  renderLibrary();
+  setPlaying(false);
+  setDlgPlaying(false);
+
+  // المحرّك
+  $$('.seg').forEach(b => b.addEventListener('click', () => {
+    settings.engine = b.dataset.engine;
+    saveSettings(); applyEngineUI();
+    if (settings.engine === 'gemini' && !settings.apiKey) {
+      setStatus('Gemini محتاج مفتاح — حطّه من الإعدادات، أو كمّل بصوت التليفون.', 'err');
+    } else setStatus('');
+  }));
+
+  // النص
+  const txt = $('#txt');
+  txt.addEventListener('input', () => {
+    updateCharCount();
+    LS.set('draft', txt.value);
+  });
+  $('#btnClear').addEventListener('click', () => { txt.value = ''; LS.set('draft', ''); updateCharCount(); setStatus(''); });
+  $$('#samples [data-sample]').forEach(b => b.addEventListener('click', () => {
+    txt.value = SAMPLES[b.dataset.sample] || '';
+    LS.set('draft', txt.value);
+    updateCharCount();
+  }));
+
+  // صوت التليفون
+  $('#voiceSelect').addEventListener('change', e => { settings.voiceURI = e.target.value; saveSettings(); });
+  $('#rate').addEventListener('input', e => {
+    settings.rate = parseFloat(e.target.value);
+    $('#rateVal').textContent = settings.rate.toFixed(1) + '×';
+    saveSettings();
+  });
+  $('#pitch').addEventListener('input', e => {
+    settings.pitch = parseFloat(e.target.value);
+    $('#pitchVal').textContent = settings.pitch.toFixed(1);
+    saveSettings();
+  });
+
+  // Gemini
+  $('#gVoice').addEventListener('change', e => { settings.gVoice = e.target.value; saveSettings(); });
+  $('#gStyle').addEventListener('input', e => { settings.gStyle = e.target.value; saveSettings(); });
+  $('#gRate').addEventListener('input', e => {
+    settings.gRate = Number(e.target.value);
+    $('#gRateVal').textContent = ['بطيء جدًا', 'بطيء', 'عادي', 'سريع', 'سريع جدًا'][settings.gRate] || 'عادي';
+    saveSettings();
+  });
+  $('#modelSelect').addEventListener('change', e => { settings.model = e.target.value; saveSettings(); });
+  $$('#styleChips [data-style]').forEach(b => b.addEventListener('click', () => {
+    $('#gStyle').value = b.dataset.style;
+    settings.gStyle = b.dataset.style;
+    saveSettings();
+  }));
+  $('#btnGoKey').addEventListener('click', () => switchView('settings'));
+
+  // التشغيل
+  $('#btnPlay').addEventListener('click', doPlay);
+  $('#btnPause').addEventListener('click', () => {
+    if (currentEngine() === 'phone') {
+      if (speechSynthesis.paused) { speechSynthesis.resume(); toast('بيكمّل'); }
+      else { speechSynthesis.pause(); toast('وقف مؤقت'); }
+    } else {
+      player.pause();
+    }
+  });
+  $('#btnStop').addEventListener('click', () => {
+    player.stop();
+    setPlaying(false);
+    setBar(0);
+    setStatus('اتوقف.');
+  });
+  $('#btnDownload').addEventListener('click', doDownload);
+
+  // الحوار
+  $('#btnAddLine').addEventListener('click', () => {
+    lines.push({ id: 'l' + Date.now(), charId: 'news', text: '' });
+    saveLines(); renderLines();
+  });
+  $('#btnLoadDialogueSample').addEventListener('click', () => {
+    lines = [
+      { id: 'l1', charId: 'news', text: 'يسعد صباحكم. النهاردة بنفتح ملف جديد عن التعليم.' },
+      { id: 'l2', charId: 'teacher', text: 'أهلاً بيك. المشكلة الأساسية إن الطالب بيدرس للحفظ مش للفهم.' },
+      { id: 'l3', charId: 'kid', text: 'وأنا بصراحة بحب الحصص اللي فيها تجارب!' }
+    ];
+    saveLines(); renderLines();
+    toast('حوار تجريبي جاهز');
+  });
+  $('#btnPlayDialogue').addEventListener('click', playDialogue);
+  $('#btnPauseDialogue').addEventListener('click', () => {
+    if (currentEngine() === 'phone') {
+      if (speechSynthesis.paused) speechSynthesis.resume(); else speechSynthesis.pause();
+    } else player.pause();
+  });
+  $('#btnStopDialogue').addEventListener('click', () => {
+    player.stop();
+    setDlgPlaying(false);
+    setBar(0, '#dlgBar');
+    setDlgStatus('اتوقف.');
+  });
+  $('#btnRenderDialogue').addEventListener('click', renderDialogueToFile);
+  $('#btnSaveDialogue').addEventListener('click', () => {
+    const projects = LS.get('projects', []);
+    const first = lines.find(l => (l.text || '').trim());
+    projects.unshift({
+      id: 'p' + Date.now(),
+      name: first ? first.text.slice(0, 30) : 'مسودة حوار',
+      created: Date.now(),
+      lines: lines.map(l => Object.assign({}, l))
+    });
+    LS.set('projects', projects.slice(0, 30));
+    renderLibrary();
+    toast('اتحفظت في مسوداتي');
+  });
+
+  // الإعدادات
+  $('#btnSaveKey').addEventListener('click', () => {
+    const k = $('#apiKey').value.trim();
+    if (!k) { $('#keyStatus').textContent = 'اكتب المفتاح الأول'; $('#keyStatus').className = 'status err'; return; }
+    settings.apiKey = k; saveSettings(); applyEngineUI();
+    $('#keyStatus').textContent = 'اتحفظ على جهازك. جرّب الاتصال.';
+    $('#keyStatus').className = 'status ok';
+  });
+  $('#btnClearKey').addEventListener('click', () => {
+    settings.apiKey = ''; saveSettings();
+    $('#apiKey').value = '';
+    $('#keyStatus').textContent = 'اتمسح المفتاح.';
+    $('#keyStatus').className = 'status';
+    applyEngineUI();
+  });
+  $('#defEngine').addEventListener('change', e => {
+    settings.defEngine = e.target.value;
+    settings.engine = e.target.value;
+    saveSettings(); applyEngineUI();
+  });
+  $('#btnTestGemini').addEventListener('click', async () => {
+    const st = $('#testStatus');
+    if (!settings.apiKey) { st.textContent = 'مفيش مفتاح محفوظ.'; st.className = 'status err'; return; }
+    st.textContent = 'بيجرّب...'; st.className = 'status';
+    try {
+      const blob = await geminiSpeak('تجربة صوت من برنامج نبرة.', { voice: settings.gVoice, style: '' });
+      player.current = blob;
+      player.play(blob);
+      $('#btnDownload').disabled = false;
+      const dur = await wavDuration(blob);
+      st.textContent = `شغال تمام — الصوت ${fmtDur(dur)} و${(blob.size / 1024).toFixed(0)} ك.ب.`;
+      st.className = 'status ok';
+    } catch (err) {
+      st.textContent = err.message || 'فشل الاتصال';
+      st.className = 'status err';
+    }
+  });
+  $('#btnTestPhone').addEventListener('click', async () => {
+    const st = $('#testStatus');
+    st.textContent = 'بيجرّب صوت التليفون...'; st.className = 'status';
+    try {
+      await phoneSpeak('تجربة صوت التليفون من برنامج نبرة.');
+      st.textContent = `شغال — عدد الأصوات المتاحة: ${phoneVoices.length}، منهم ${phoneVoices.filter(v => /^ar/i.test(v.lang)).length} عربي.`;
+      st.className = 'status ok';
+    } catch (err) {
+      st.textContent = err.message;
+      st.className = 'status err';
+    }
+  });
+  $('#btnRefreshCache').addEventListener('click', async () => {
+    try {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.unregister()));
+      const keys = await caches.keys();
+      await Promise.all(keys.map(k => caches.delete(k)));
+      location.reload();
+    } catch (e) { location.reload(); }
+  });
+
+  // التنقل
+  $$('.tab').forEach(t => t.addEventListener('click', () => switchView(t.dataset.view)));
+  $$('[data-view]').forEach(el => {
+    if (el.classList.contains('tab')) return;
+    el.addEventListener('click', () => switchView(el.dataset.view));
+  });
+  $('#btnSettings').addEventListener('click', () => switchView('settings'));
+
+  // تثبيت
+  let deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferredPrompt = e;
+    $('#btnInstall').hidden = false;
+  });
+  $('#btnInstall').addEventListener('click', async () => {
+    if (!deferredPrompt) { toast('التثبيت من قايمة المتصفح: ⋮ ← تثبيت التطبيق'); return; }
+    deferredPrompt.prompt();
+    const res = await deferredPrompt.userChoice;
+    deferredPrompt = null;
+    $('#btnInstall').hidden = true;
+    if (res.outcome === 'accepted') toast('اتثبّت على الشاشة الرئيسية');
+  });
+
+  // أول مرة: لو الجهاز فيه أصوات عربية نخلي صوت التليفون هو الافتراضي
+  if (!LS.get('seen', false)) {
+    LS.set('seen', true);
+    settings.engine = settings.defEngine || 'phone';
+    saveSettings(); applyEngineUI();
+  }
+}
+
+document.addEventListener('DOMContentLoaded', init);
+
+// service worker
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
