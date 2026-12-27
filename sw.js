@@ -1,10 +1,10 @@
 /* نبرة — service worker */
-const CACHE = 'nabra-v6';
+const CACHE = 'nabra-v7';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css',
-  './app.js',
+  './styles.css?v=13',
+  './app.js?v=13',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
