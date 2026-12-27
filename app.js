@@ -4,7 +4,7 @@
 
 'use strict';
 
-const VERSION = 'v1.4';
+const VERSION = 'v1.5';
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const MAX_CHARS = 20000;
 
@@ -40,37 +40,118 @@ function saveSettings() { LS.set('settings', settings); }
 
 /* ---------------- أصوات Gemini ---------------- */
 const GEMINI_VOICES = [
-  ['Kore', 'كور — رزين وواضح'],
-  ['Charon', 'كارون — معلوماتي'],
-  ['Puck', 'باك — مرح وحيوي'],
-  ['Fenrir', 'فنرير — متحمّس'],
-  ['Aoede', 'إيدي — شابة خفيفة'],
-  ['Leda', 'ليدا — صغيرة'],
-  ['Sulafat', 'سولافات — دافئ'],
-  ['Achird', 'أتشيرد — ودود'],
-  ['Algenib', 'ألجنيب — صوت خشن'],
-  ['Gacrux', 'جاكروكس — ناضج'],
-  ['Alnilam', 'ألنيلام — رزين عميق'],
-  ['Schedar', 'شيدار — متوازن'],
-  ['Orus', 'أوروس — حازم'],
-  ['Zephyr', 'زيفير — مشرق'],
-  ['Callirrhoe', 'كاليرهو — هادي'],
-  ['Autonoe', 'أوتونوي — مشرق'],
-  ['Enceladus', 'إنسيلادوس — نفسي'],
-  ['Iapetus', 'إيابيتوس — صافي'],
-  ['Umbriel', 'أومبريل — هادي'],
-  ['Algieba', 'ألجيبا — ناعم'],
-  ['Despina', 'ديسبينا — ناعم'],
-  ['Erinome', 'إرينومي — صافي'],
-  ['Rasalgethi', 'راسالجيثي — معلوماتي'],
-  ['Laomedeia', 'لاوميديا — حيوي'],
-  ['Achernar', 'أخرنار — ناعم'],
-  ['Pulcherrima', 'بولكيريما — جسور'],
-  ['Zubenelgenubi', 'زوبينلجينوبي — عفوي'],
-  ['Vindemiatrix', 'فينديمياتريكس — رقيق'],
-  ['Sadachbia', 'ساداكبيا — حيوي'],
-  ['Sadaltager', 'سادالتاجر — واسع المعرفة']
+  { id: 'Kore', ar: 'كور', g: 'f', tone: 'رزين وحازم', use: 'أخبار وشرح رسمي' },
+  { id: 'Puck', ar: 'باك', g: 'm', tone: 'مرح وحيوي', use: 'إعلانات ومحتوى خفيف' },
+  { id: 'Charon', ar: 'كارون', g: 'm', tone: 'معلوماتي', use: 'شرح وتعليم' },
+  { id: 'Zephyr', ar: 'زيفير', g: 'f', tone: 'مشرق', use: 'مقدّمات ومحتوى إيجابي' },
+  { id: 'Fenrir', ar: 'فنرير', g: 'm', tone: 'متحمّس', use: 'تعليق رياضي وحماس' },
+  { id: 'Leda', ar: 'ليدا', g: 'f', tone: 'صغير السن', use: 'شخصيات أطفال' },
+  { id: 'Orus', ar: 'أوروس', g: 'm', tone: 'حازم', use: 'إعلانات رسمية' },
+  { id: 'Aoede', ar: 'إيدي', g: 'f', tone: 'خفيف', use: 'قصص وبودكاست' },
+  { id: 'Callirrhoe', ar: 'كاليرهو', g: 'f', tone: 'هادي', use: 'قراءة مطمّنة' },
+  { id: 'Autonoe', ar: 'أوتونوي', g: 'f', tone: 'مشرق', use: 'محتوى شبابي' },
+  { id: 'Enceladus', ar: 'إنسيلادوس', g: 'm', tone: 'نفسي (breathy)', use: 'دراما وحكايات' },
+  { id: 'Iapetus', ar: 'إيابيتوس', g: 'm', tone: 'صافي', use: 'شرح واضح' },
+  { id: 'Umbriel', ar: 'أومبريل', g: 'm', tone: 'هادي', use: 'كتب صوتية' },
+  { id: 'Algieba', ar: 'ألجيبا', g: 'm', tone: 'ناعم', use: 'حكاوي هادية' },
+  { id: 'Despina', ar: 'ديسبينا', g: 'f', tone: 'ناعم', use: 'قصص أطفال' },
+  { id: 'Erinome', ar: 'إرينومي', g: 'f', tone: 'صافي', use: 'تعليم' },
+  { id: 'Algenib', ar: 'ألجنيب', g: 'm', tone: 'خشن', use: 'راوي قصص' },
+  { id: 'Rasalgethi', ar: 'راسالجيثي', g: 'm', tone: 'معلوماتي', use: 'تقارير' },
+  { id: 'Laomedeia', ar: 'لاوميديا', g: 'f', tone: 'حيوي', use: 'محتوى ترفيهي' },
+  { id: 'Achernar', ar: 'أخرنار', g: 'f', tone: 'ناعم', use: 'دعاء وقراءة هادية' },
+  { id: 'Alnilam', ar: 'ألنيلام', g: 'm', tone: 'رزين عميق', use: 'راوي وقور' },
+  { id: 'Schedar', ar: 'شيدار', g: 'm', tone: 'متوازن', use: 'استخدام عام' },
+  { id: 'Gacrux', ar: 'جاكروكس', g: 'f', tone: 'ناضج', use: 'تلاوة وقراءة وقورة' },
+  { id: 'Pulcherrima', ar: 'بولكيريما', g: 'f', tone: 'جسور', use: 'إعلانات' },
+  { id: 'Achird', ar: 'أتشيرد', g: 'm', tone: 'ودود', use: 'شرح ودروس' },
+  { id: 'Zubenelgenubi', ar: 'زوبينلجينوبي', g: 'm', tone: 'عفوي', use: 'حوارات casual' },
+  { id: 'Vindemiatrix', ar: 'فينديمياتريكس', g: 'f', tone: 'رقيق', use: 'محتوى عاطفي' },
+  { id: 'Sadachbia', ar: 'ساداكبيا', g: 'f', tone: 'حيوي', use: 'محتوى شبابي' },
+  { id: 'Sadaltager', ar: 'سادالتاجر', g: 'm', tone: 'واسع المعرفة', use: 'محاضرات' },
+  { id: 'Sulafat', ar: 'سولافات', g: 'f', tone: 'دافئ', use: 'إذاعة وحكاوي' }
 ];
+
+function voiceById(id) { return GEMINI_VOICES.find(v => v.id === id) || GEMINI_VOICES[0]; }
+function voiceLabel(v) { return `${v.ar} — ${v.tone}`; }
+
+
+/* ---------------- تبويب الأصوات ---------------- */
+let voiceFilter = 'all';
+const sampleCache = new Map();
+
+function renderVoices() {
+  const grid = $('#voiceGrid');
+  if (!grid) return;
+  const list = GEMINI_VOICES.filter(v => voiceFilter === 'all' || v.g === voiceFilter);
+  grid.innerHTML = list.map(v => `
+    <div class="voice-card ${v.id === settings.gVoice ? 'on' : ''}" data-id="${v.id}">
+      <div class="voice-top">
+        <span class="voice-name">${v.ar}</span>
+        <span class="badge ${v.g === 'f' ? 'f' : 'm'}">${v.g === 'f' ? 'أنثى' : 'ذكر'}</span>
+      </div>
+      <div class="voice-tone">${v.tone}</div>
+      <div class="voice-use">${v.use}</div>
+      <div class="voice-actions">
+        <button class="btn small" data-act="sample" data-id="${v.id}">▶ اسمع عينة</button>
+        <button class="btn small ghost" data-act="pick" data-id="${v.id}">${v.id === settings.gVoice ? 'مختار ✓' : 'اختاره'}</button>
+      </div>
+    </div>`).join('');
+
+  grid.querySelectorAll('[data-act]').forEach(btn => {
+    const v = voiceById(btn.dataset.id);
+    if (btn.dataset.act === 'sample') {
+      btn.addEventListener('click', () => playSample(v, btn));
+    } else {
+      btn.addEventListener('click', () => pickVoice(v));
+    }
+  });
+}
+
+function pickVoice(v) {
+  settings.gVoice = v.id;
+  if (settings.apiKey && settings.engine !== 'gemini') {
+    settings.engine = 'gemini';
+    applyEngineUI();
+  }
+  saveSettings();
+  if ($('#gVoice')) $('#gVoice').value = v.id;
+  renderVoices();
+  renderCharStrip();
+  if (!settings.apiKey) {
+    toast('اخترت «' + v.ar + '» — أصوات Gemini محتاجة مفتاح من الإعدادات');
+  } else {
+    toast('الصوت المختار: ' + v.ar);
+  }
+}
+
+async function playSample(v, btn) {
+  if (!settings.apiKey) {
+    toast('أصوات Gemini محتاجة مفتاح — بنوديك على الإعدادات');
+    switchView('settings');
+    setTimeout(() => { const k = $('#apiKey'); if (k) k.focus(); }, 250);
+    return;
+  }
+  player.stop(); readyStop();
+  const old = btn.textContent;
+  btn.disabled = true; btn.textContent = 'بيجهّز...';
+  try {
+    let blob = sampleCache.get(v.id);
+    if (!blob) {
+      blob = await geminiSpeak(`أهلاً، أنا صوت ${v.ar} من برنامج نبرة.`, { voice: v.id, style: '' });
+      sampleCache.set(v.id, blob);
+    }
+    player.current = blob;
+    player.play(blob);
+    $('#btnDownload').disabled = false;
+    btn.textContent = '▶ عينة تانية';
+    btn.disabled = false;
+  } catch (err) {
+    toast(err.message || 'مقدرتش أجيب العينة');
+    btn.textContent = old;
+    btn.disabled = false;
+  }
+}
 
 /* ---------------- الشخصيات ---------------- */
 const DEFAULT_CHARS = [
@@ -1118,6 +1199,7 @@ async function renderDialogueToFile() {
   }
 }
 
+
 /* ---------------- الشخصيات ---------------- */
 function renderCharList() {
   const list = $('#charList');
@@ -1131,7 +1213,7 @@ function renderCharList() {
         </div>
       </div>
       <label>صوت Gemini</label>
-      <select data-act="gvoice">${GEMINI_VOICES.map(([id, label]) => `<option value="${id}"${id === c.gVoice ? ' selected' : ''}>${label}</option>`).join('')}</select>
+      <select data-act="gvoice">${GEMINI_VOICES.map(v => `<option value="${v.id}"${v.id === c.gVoice ? ' selected' : ''}>${voiceLabel(v)}</option>`).join('')}</select>
       <label>النبرة والأداء</label>
       <input type="text" data-act="style" value="${(c.style || '').replace(/"/g, '&quot;')}">
       <div class="mini-row">
@@ -1266,12 +1348,13 @@ function switchView(name) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
   if (name === 'library') renderLibrary();
   if (name === 'characters') renderCharList();
+  if (name === 'voices') renderVoices();
 }
 
 /* ---------------- التركيب ---------------- */
 function init() {
   // صوت Gemini
-  $('#gVoice').innerHTML = GEMINI_VOICES.map(([id, label]) => `<option value="${id}">${label}</option>`).join('');
+  $('#gVoice').innerHTML = GEMINI_VOICES.map(v => `<option value="${v.id}">${voiceLabel(v)} (${v.g === 'f' ? 'أنثى' : 'ذكر'})</option>`).join('');
   $('#gVoice').value = settings.gVoice;
   $('#gStyle').value = settings.gStyle;
   $('#gRate').value = settings.gRate;
@@ -1293,7 +1376,13 @@ function init() {
   renderCharStrip();
   renderLines();
   renderCharList();
+  renderVoices();
   renderLibrary();
+  $$('#voiceFilter [data-g]').forEach(b => b.addEventListener('click', () => {
+    voiceFilter = b.dataset.g;
+    $$('#voiceFilter [data-g]').forEach(x => x.classList.toggle('active', x === b));
+    renderVoices();
+  }));
   setPlaying(false);
   setDlgPlaying(false);
 
@@ -1334,7 +1423,7 @@ function init() {
   });
 
   // Gemini
-  $('#gVoice').addEventListener('change', e => { settings.gVoice = e.target.value; saveSettings(); });
+  $('#gVoice').addEventListener('change', e => { settings.gVoice = e.target.value; saveSettings(); renderVoices(); });
   $('#gStyle').addEventListener('input', e => { settings.gStyle = e.target.value; saveSettings(); });
   $('#gRate').addEventListener('input', e => {
     settings.gRate = Number(e.target.value);

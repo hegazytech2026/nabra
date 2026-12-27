@@ -13,7 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="styles.css?v=14">
+<link rel="stylesheet" href="styles.css?v=15">
 </head>
 <body>
 
@@ -34,6 +34,7 @@
 <nav class="tabbar">
   <button class="tab active" data-view="studio"><span>🎙</span>الاستوديو</button>
   <button class="tab" data-view="dialogue"><span>💬</span>الحوار</button>
+  <button class="tab" data-view="voices"><span>🗣</span>الأصوات</button>
   <button class="tab" data-view="characters"><span>🎭</span>الشخصيات</button>
   <button class="tab" data-view="library"><span>🗂</span>مكتبتي</button>
   <button class="tab" data-view="settings"><span>⚙</span>الإعدادات</button>
@@ -212,6 +213,28 @@
     </div>
   </section>
 
+  <!-- ============ الأصوات ============ -->
+  <section id="view-voices" class="view">
+    <div class="card">
+      <div class="card-head">
+        <h2>الأصوات</h2>
+        <span class="hint">٣٠ صوت Gemini</span>
+      </div>
+      <div class="engines-note">
+        <div><b>صوت التليفون</b><span>من غير مفتاح — أصوات الجهاز نفسها</span></div>
+        <div><b>صوت جاهز</b><span>من غير مفتاح — صوت جوجل من النت</span></div>
+        <div><b>أصوات Gemini</b><span>محتاجة مفتاح — لهجات ونبرات وتنزيل ملف</span></div>
+      </div>
+      <div class="chips" id="voiceFilter">
+        <button class="chip active" data-g="all">الكل (٣٠)</button>
+        <button class="chip" data-g="f">أنثى (١٥)</button>
+        <button class="chip" data-g="m">ذكر (١٥)</button>
+      </div>
+      <div id="voiceGrid" class="voice-grid"></div>
+      <p class="note">العينة بتتولّد من Gemini وبتحتاج مفتاح من «الإعدادات» (مجاني). النوع والوصف من كتالوج أصوات جوجل، والتجربة الحقيقية بتحكم أحسن — اسمع عينتين وتلاتة واختار.</p>
+    </div>
+  </section>
+
   <!-- ============ الشخصيات ============ -->
   <section id="view-characters" class="view">
     <div class="card">
@@ -288,6 +311,6 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=14"></script>
+<script src="app.js?v=15"></script>
 </body>
 </html>
