@@ -444,9 +444,14 @@ async function geminiOne(text, { voice, style, model, key }) {
   if (!res.ok) {
     let detail = '';
     try {
-      let j = await res.json();
-      if (Array.isArray(j)) j = j[0];
-      detail = (j && j.error && (j.error.message || j.error.status)) || '';
+      const raw = await res.text();
+      try {
+        let j = JSON.parse(raw);
+        if (Array.isArray(j)) j = j[0];
+        detail = (j && j.error && (j.error.message || j.error.status)) || raw.slice(0, 200);
+      } catch (e2) {
+        detail = raw.slice(0, 200);
+      }
     } catch (e) {}
     throw new Error(geminiErrorText(res.status, detail));
   }
