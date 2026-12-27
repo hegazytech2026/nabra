@@ -1,5 +1,5 @@
 /* نبرة — service worker */
-const CACHE = 'nabra-v3';
+const CACHE = 'nabra-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -31,7 +31,7 @@ self.addEventListener('fetch', e => {
 
   if (req.mode === 'navigate') {
     e.respondWith(
-      fetch(req).then(res => {
+      fetch(req, { cache: 'reload' }).then(res => {
         const copy = res.clone();
         caches.open(CACHE).then(c => c.put('./index.html', copy)).catch(() => {});
         return res;
@@ -44,7 +44,7 @@ self.addEventListener('fetch', e => {
   if (isCode) {
     // network-first للأكواد: أي تحديث يوصل من أول تحميل
     e.respondWith(
-      fetch(req).then(res => {
+      fetch(req, { cache: 'reload' }).then(res => {
         const copy = res.clone();
         caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
         return res;
