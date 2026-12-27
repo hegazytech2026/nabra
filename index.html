@@ -13,7 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="styles.css?v=15">
+<link rel="stylesheet" href="styles.css?v=16">
 </head>
 <body>
 
@@ -230,6 +230,12 @@
         <button class="chip" data-g="f">أنثى (١٥)</button>
         <button class="chip" data-g="m">ذكر (١٥)</button>
       </div>
+      <div class="sample-all">
+        <button id="btnSampleAll" class="btn accent">⬇ اعمل ملف عيّنات لكل الـ٣٠ نبرة</button>
+        <span class="hint">بيحتاج مفتاح Gemini. بيولّد عينة قصيرة من كل نبرة بالترتيب ويجمعهم في ملف WAV واحد تنزّله وتسمعه براحتك.</span>
+        <div class="status" id="sampleAllStatus"></div>
+        <div class="progress"><div class="bar" id="sampleAllBar"></div></div>
+      </div>
       <div id="voiceGrid" class="voice-grid"></div>
       <p class="note">العينة بتتولّد من Gemini وبتحتاج مفتاح من «الإعدادات» (مجاني). النوع والوصف من كتالوج أصوات جوجل، والتجربة الحقيقية بتحكم أحسن — اسمع عينتين وتلاتة واختار.</p>
     </div>
@@ -311,6 +317,6 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=15"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>

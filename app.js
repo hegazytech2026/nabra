@@ -4,7 +4,7 @@
 
 'use strict';
 
-const VERSION = 'v1.5';
+const VERSION = 'v1.6';
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const MAX_CHARS = 20000;
 
@@ -149,6 +149,55 @@ async function playSample(v, btn) {
   } catch (err) {
     toast(err.message || 'مقدرتش أجيب العينة');
     btn.textContent = old;
+    btn.disabled = false;
+  }
+}
+
+
+async function makeSampleFile() {
+  const st = $('#sampleAllStatus'), bar = $('#sampleAllBar'), btn = $('#btnSampleAll');
+  if (!settings.apiKey) {
+    toast('ملف العيّنات محتاج مفتاح Gemini — بنوديك على الإعدادات');
+    switchView('settings');
+    setTimeout(() => { const k = $('#apiKey'); if (k) k.focus(); }, 250);
+    return;
+  }
+  if (btn.disabled) return;
+  btn.disabled = true;
+  player.stop(); readyStop();
+  const blobs = [];
+  try {
+    for (let i = 0; i < GEMINI_VOICES.length; i++) {
+      const v = GEMINI_VOICES[i];
+      st.className = 'status';
+      st.textContent = `بيولّد ${i + 1} من ${GEMINI_VOICES.length}: ${v.ar} (${v.tone})`;
+      if (bar) bar.style.width = ((i / GEMINI_VOICES.length) * 100).toFixed(0) + '%';
+      let blob = sampleCache.get(v.id);
+      if (!blob) {
+        blob = await geminiSpeak(`النبرة رقم ${i + 1}: ${v.ar}. أهلاً بيك في برنامج نبرة.`, { voice: v.id, style: '' });
+        sampleCache.set(v.id, blob);
+      }
+      blobs.push(blob);
+    }
+    st.textContent = 'بيجمع الملف...';
+    const merged = await mergeWavs(blobs, 450);
+    const dur = await wavDuration(merged);
+    await libPut({
+      id: 'r' + Date.now(), name: 'عيّنات النبرات الـ٣٠', created: Date.now(), dur,
+      size: merged.size, engine: 'gemini', voice: 'كل الأصوات', text: 'ملف عيّنات لكل النبرات', blob: merged
+    });
+    player.current = merged;
+    player.play(merged);
+    $('#btnDownload').disabled = false;
+    downloadBlob(merged, 'نبرة-عيّنات-الأصوات.wav');
+    st.className = 'status ok';
+    st.textContent = `تم — ${GEMINI_VOICES.length} نبرة في ملف واحد (${fmtDur(dur)}). اتحفظ في مكتبتك واتنزّل.`;
+    if (bar) bar.style.width = '100%';
+    renderLibrary();
+  } catch (err) {
+    st.className = 'status err';
+    st.textContent = err.message || 'حصل خطأ في التوليد';
+  } finally {
     btn.disabled = false;
   }
 }
@@ -1440,6 +1489,7 @@ function init() {
 
   // التشخيص
   if ($('#btnDiagTest')) $('#btnDiagTest').addEventListener('click', diagTest);
+  if ($('#btnSampleAll')) $('#btnSampleAll').addEventListener('click', makeSampleFile);
   if ($('#btnDiagReady')) $('#btnDiagReady').addEventListener('click', () => goReady());
   if ($('#btnDiagGemini')) $('#btnDiagGemini').addEventListener('click', () => goGemini('افتح Gemini من الإعدادات وحط المفتاح، وبعدها اختار محرّك Gemini.'));
   if ($('#btnFallback')) $('#btnFallback').addEventListener('click', () => goReady('اتحوّلنا على «صوت جاهز» — من غير تثبيت ولا مفتاح. دوس تشغيل.'));
