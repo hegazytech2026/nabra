@@ -275,3 +275,5 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 .diag-help ol{margin:6px 0;padding-inline-start:18px}
 .diag-help li{margin-bottom:3px}
 .diag-help > span{display:block;margin-top:6px;color:var(--amber)}
+/* العناصر المخفية تختفي فعلًا (display في .btn كان بيغلب hidden) */
+[hidden]{display:none !important}
