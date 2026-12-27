@@ -4,7 +4,7 @@
 
 'use strict';
 
-const VERSION = 'v1.1';
+const VERSION = 'v1.2';
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const MAX_CHARS = 20000;
 
@@ -344,6 +344,7 @@ function renderVoiceSelect() {
     const ar = phoneVoices.find(v => /^ar/i.test(v.lang)) || phoneVoices[0];
     if (ar) { settings.voiceURI = ar.voiceURI; saveSettings(); sel.value = ar.voiceURI; }
   }
+  renderDiag();
   const note = $('#voiceNote');
   if (note) {
     if (!arCount) {
@@ -358,8 +359,99 @@ function renderVoiceSelect() {
 if ('speechSynthesis' in window) {
   loadVoices();
   speechSynthesis.onvoiceschanged = loadVoices;
-  setTimeout(loadVoices, 300);
-  setTimeout(loadVoices, 1200);
+  // بعض المتصفحات (وأندرويد خصوصًا) بتملّي القايمة متأخر: polling لحد ٣ ثواني
+  let polls = 0;
+  const poll = setInterval(() => {
+    loadVoices();
+    polls++;
+    if (phoneVoices.length || polls >= 12) clearInterval(poll);
+  }, 250);
+  // وأول ما المستخدم يدوس في أي حتة، نعيد الفحص (بعض المتصفحات بتحتاج لمسة)
+  const recheck = () => { loadVoices(); };
+  document.addEventListener('pointerdown', recheck, { once: true, passive: true });
+  document.addEventListener('touchstart', recheck, { once: true, passive: true });
+}
+
+
+/* ---------------- التشخيص ---------------- */
+function selectedVoice() {
+  return phoneVoices.find(v => v.voiceURI === settings.voiceURI) ||
+    phoneVoices.find(v => /^ar/i.test(v.lang)) || phoneVoices[0] || null;
+}
+
+function engineName(v) {
+  if (!v) return 'مفيش';
+  const n = (v.name || '').toLowerCase();
+  if (n.includes('google')) return 'Google TTS';
+  if (n.includes('microsoft')) return 'أصوات ويندوز';
+  if (n.includes('samsung')) return 'Samsung TTS';
+  return 'صوت النظام';
+}
+
+function renderDiag() {
+  if (!$('#diagVoices')) return;
+  const ar = phoneVoices.filter(v => /^ar/i.test(v.lang));
+  const v = selectedVoice();
+  $('#diagVoices').textContent = phoneVoices.length ? phoneVoices.length + ' صوت' : 'صفر';
+  $('#diagArabic').textContent = ar.length ? ar.length + ' صوت' : 'صفر';
+  $('#diagEngine').textContent = engineName(v);
+  $('#diagSelected').textContent = v ? v.name + ' — ' + v.lang : '—';
+  const dot = $('#diagDot');
+  dot.className = 'dot ' + (ar.length ? 'ok' : (phoneVoices.length ? 'warn' : 'bad'));
+  const help = $('#diagHelp');
+  const gem = $('#btnDiagGemini');
+  const needHelp = !ar.length;
+  if (help) help.hidden = !needHelp;
+  if (gem) gem.hidden = !(needHelp && !settings.apiKey);
+  if ($('#btnFallbackHelp')) $('#btnFallbackHelp').hidden = !needHelp;
+}
+
+function showVoiceFallback(err) {
+  const codes = ['no_start', 'not-allowed', 'synthesis-failed', 'synthesis-unavailable', 'no_voice', 'audio-busy', 'network', 'voice-unavailable', 'language-unavailable'];
+  const show = !err || !err.code || codes.indexOf(err.code) > -1;
+  const fb = $('#btnFallback');
+  if (fb) fb.hidden = !show;
+  const help = $('#btnFallbackHelp');
+  if (help) help.hidden = !(!phoneVoices.filter(v => /^ar/i.test(v.lang)).length);
+}
+
+function hideVoiceFallback() {
+  const fb = $('#btnFallback');
+  if (fb) fb.hidden = true;
+  const help = $('#btnFallbackHelp');
+  if (help) help.hidden = true;
+}
+
+function voiceErrorText(code) {
+  switch (code) {
+    case 'no_start': return 'المتصفح قبل الأمر بس الصوت مطلعش — غالبًا مفيش صوت عربي مركّب على الجهاز.';
+    case 'not-allowed': return 'المتصفح منع التشغيل. دوس «تشغيل» تاني بنفسك (التشغيل لازم يبدأ بضغطة منك).';
+    case 'synthesis-failed':
+    case 'synthesis-unavailable': return 'محرّك الصوت في الجهاز رافض يشتغل — يمكن محتاج تثبيت بيانات الصوت.';
+    case 'audio-busy': return 'مخرج الصوت مشغول. اقفل أي تطبيق بيشغّل صوت وجرّب تاني.';
+    case 'network': return 'محرّك الصوت محتاج إنترنت (صوت أونلاين) والاتصال مش متاح.';
+    case 'voice-unavailable':
+    case 'language-unavailable': return 'الصوت المختار مش متاح على الجهاز دلوقتي.';
+    default: return 'الصوت مش بيشتغل' + (code ? ' (' + code + ')' : '') + '.';
+  }
+}
+
+async function diagTest() {
+  const st = $('#diagStatus');
+  renderDiag();
+  st.className = 'status';
+  st.textContent = 'بيجرّب...';
+  const t0 = Date.now();
+  try {
+    await phoneSpeak('أهلاً، الصوت شغال. واحد، اتنين، تلاتة.');
+    st.textContent = 'الصوت اشتغل (' + ((Date.now() - t0) / 1000).toFixed(1) + ' ثانية).';
+    st.className = 'status ok';
+    hideVoiceFallback();
+  } catch (err) {
+    st.textContent = err.message || 'الصوت مش بيشتغل';
+    st.className = 'status err';
+    showVoiceFallback(err);
+  }
 }
 
 /* ---------------- محرّك صوت التليفون ---------------- */
@@ -374,27 +466,43 @@ const phone = {
 
 function phoneSpeak(text, opts = {}) {
   return new Promise((resolve, reject) => {
-    if (!('speechSynthesis' in window)) return reject(new Error('المتصفح ده مش بيدعم النطق'));
+    if (!('speechSynthesis' in window)) {
+      const e = new Error('المتصفح ده مش بيدعم النطق'); e.code = 'unsupported'; return reject(e);
+    }
     const parts = chunkText(text, 190);
-    if (!parts.length) return reject(new Error('اكتب نص الأول'));
+    if (!parts.length) { const e = new Error('اكتب نص الأول'); e.code = 'empty'; return reject(e); }
     const voice = phoneVoices.find(v => v.voiceURI === (opts.voiceURI || settings.voiceURI)) ||
       phoneVoices.find(v => /^ar/i.test(v.lang)) || phoneVoices[0];
-    if (!voice) return reject(new Error('مفيش صوت متاح على الجهاز'));
+    if (!voice) { const e = new Error('مفيش صوت متاح على الجهاز'); e.code = 'no_voice'; return reject(e); }
 
-    phone.queue = parts;
-    phone.idx = 0;
-    phone.speaking = true;
-    phone.paused = false;
-    phone.onDone = resolve;
+    let done = false, started = false, watch = null;
+    const ok = () => {
+      if (done) return;
+      done = true; clearTimeout(watch);
+      phone.speaking = false; phone.onDone = null;
+      resolve();
+    };
+    const fail = (code) => {
+      if (done) return;
+      done = true; clearTimeout(watch);
+      phone.speaking = false; phone.onDone = null;
+      try { speechSynthesis.cancel(); } catch (e) {}
+      const err = new Error(voiceErrorText(code)); err.code = code || 'unknown';
+      reject(err);
+    };
+
+    phone.queue = parts; phone.idx = 0; phone.speaking = true; phone.paused = false;
+    phone.onDone = ok;
+
+    // لو مفيش onstart خلال ٢.٢ ثانية: الصوت مش شغال
+    watch = setTimeout(() => { if (!started && !done) fail('no_start'); }, 2200);
+
+    try { speechSynthesis.cancel(); } catch (e) {}
+    try { if (speechSynthesis.paused) speechSynthesis.resume(); } catch (e) {}
 
     const next = () => {
-      if (!phone.speaking) return;
-      if (phone.idx >= phone.queue.length) {
-        phone.speaking = false;
-        const cb = phone.onDone; phone.onDone = null;
-        if (cb) cb();
-        return;
-      }
+      if (done) return;
+      if (phone.idx >= phone.queue.length) return ok();
       const part = phone.queue[phone.idx];
       const u = new SpeechSynthesisUtterance(part);
       u.voice = voice;
@@ -402,17 +510,24 @@ function phoneSpeak(text, opts = {}) {
       u.rate = opts.rate || settings.rate;
       u.pitch = opts.pitch || settings.pitch;
       u.volume = 1;
-      u.onend = () => { phone.idx++; if (phone.onProgress) phone.onProgress(phone.idx, phone.queue.length); setTimeout(next, 60); };
-      u.onerror = (e) => {
-        if (e && (e.error === 'interrupted' || e.error === 'canceled')) return;
-        phone.speaking = false;
-        const cb = phone.onDone; phone.onDone = null;
-        if (cb) cb();
+      u.onstart = () => {
+        started = true;
+        clearTimeout(watch);
+        if (phone.onProgress) phone.onProgress(phone.idx, phone.queue.length);
       };
-      try { speechSynthesis.speak(u); } catch (err) { phone.speaking = false; reject(err); }
+      u.onend = () => {
+        phone.idx++;
+        if (phone.onProgress) phone.onProgress(phone.idx, phone.queue.length);
+        setTimeout(next, 60);
+      };
+      u.onerror = (ev) => {
+        const code = (ev && ev.error) || 'synthesis-failed';
+        if (code === 'interrupted' || code === 'canceled') return;
+        fail(code);
+      };
+      try { speechSynthesis.speak(u); } catch (err) { fail('synthesis-failed'); }
     };
-    try { speechSynthesis.cancel(); } catch (e) {}
-    setTimeout(next, 80);
+    setTimeout(next, 60);
   });
 }
 
@@ -572,9 +687,26 @@ function applyEngineUI() {
   $('#engineHint').textContent = e === 'phone'
     ? 'صوت التليفون — مجاني وفوري'
     : (settings.apiKey ? 'Gemini — لهجات ونبرة وتنزيل ملف' : 'Gemini — محتاج مفتاح من الإعدادات');
+  if (typeof renderDiag === 'function') renderDiag();
   const dl = $('#btnDownload');
   dl.disabled = false;
   dl.title = e === 'phone' ? 'التنزيل متاح مع Gemini' : '';
+}
+
+function goGemini(msg) {
+  settings.engine = 'gemini';
+  saveSettings();
+  applyEngineUI();
+  switchView('studio');
+  if (!settings.apiKey) {
+    switchView('settings');
+    $('#apiKey').focus();
+    setStatus(msg || 'حط مفتاح Gemini الأول', 'err');
+    $('#keyStatus').textContent = 'المفتاح بياخد ٣٠ ثانية: افتح AI Studio ← Create API key ← انسخه والصقه هنا.';
+    $('#keyStatus').className = 'status';
+  } else {
+    setStatus(msg || 'تمام، محرّك Gemini جاهز. دوس تشغيل.', 'ok');
+  }
 }
 
 /* ---------------- واجهة: الاستوديو ---------------- */
@@ -633,6 +765,7 @@ async function doPlay() {
   player.stop();
   setPlaying(true);
   setBar(0);
+  hideVoiceFallback();
 
   if (currentEngine() === 'phone') {
     setStatus('بيتكلم...');
@@ -642,6 +775,7 @@ async function doPlay() {
       setStatus('خلص.', 'ok');
     } catch (err) {
       setStatus(err.message, 'err');
+      showVoiceFallback(err);
     } finally {
       setPlaying(false);
       setBar(100);
@@ -1007,7 +1141,7 @@ function init() {
   // المحرّك
   $$('.seg').forEach(b => b.addEventListener('click', () => {
     settings.engine = b.dataset.engine;
-    saveSettings(); applyEngineUI();
+    saveSettings(); applyEngineUI(); renderDiag(); hideVoiceFallback();
     if (settings.engine === 'gemini' && !settings.apiKey) {
       setStatus('Gemini محتاج مفتاح — حطّه من الإعدادات، أو كمّل بصوت التليفون.', 'err');
     } else setStatus('');
@@ -1027,7 +1161,7 @@ function init() {
   }));
 
   // صوت التليفون
-  $('#voiceSelect').addEventListener('change', e => { settings.voiceURI = e.target.value; saveSettings(); });
+  $('#voiceSelect').addEventListener('change', e => { settings.voiceURI = e.target.value; saveSettings(); renderDiag(); });
   $('#rate').addEventListener('input', e => {
     settings.rate = parseFloat(e.target.value);
     $('#rateVal').textContent = settings.rate.toFixed(1) + '×';
@@ -1054,6 +1188,15 @@ function init() {
     saveSettings();
   }));
   $('#btnGoKey').addEventListener('click', () => switchView('settings'));
+
+  // التشخيص
+  if ($('#btnDiagTest')) $('#btnDiagTest').addEventListener('click', diagTest);
+  if ($('#btnDiagGemini')) $('#btnDiagGemini').addEventListener('click', () => goGemini('افتح Gemini من الإعدادات وحط المفتاح، وبعدها اختار محرّك Gemini.'));
+  if ($('#btnFallback')) $('#btnFallback').addEventListener('click', () => goGemini('اتحوّلنا على Gemini. حط المفتاح من الإعدادات لو لسه محطتهوش.'));
+  if ($('#btnFallbackHelp')) $('#btnFallbackHelp').addEventListener('click', () => {
+    const h = $('#diagHelp');
+    if (h) { h.hidden = false; h.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  });
 
   // التشغيل
   $('#btnPlay').addEventListener('click', doPlay);
@@ -1153,10 +1296,11 @@ function init() {
   });
   $('#btnTestPhone').addEventListener('click', async () => {
     const st = $('#testStatus');
+    renderDiag();
     st.textContent = 'بيجرّب صوت التليفون...'; st.className = 'status';
     try {
       await phoneSpeak('تجربة صوت التليفون من برنامج نبرة.');
-      st.textContent = `شغال — عدد الأصوات المتاحة: ${phoneVoices.length}، منهم ${phoneVoices.filter(v => /^ar/i.test(v.lang)).length} عربي.`;
+      st.textContent = `شغال — الأصوات: ${phoneVoices.length}، منها ${phoneVoices.filter(v => /^ar/i.test(v.lang)).length} عربي.`;
       st.className = 'status ok';
     } catch (err) {
       st.textContent = err.message;
