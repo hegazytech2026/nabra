@@ -1,5 +1,5 @@
 /* نبرة — service worker */
-const CACHE = 'nabra-v2';
+const CACHE = 'nabra-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -36,6 +36,19 @@ self.addEventListener('fetch', e => {
         caches.open(CACHE).then(c => c.put('./index.html', copy)).catch(() => {});
         return res;
       }).catch(() => caches.match('./index.html'))
+    );
+    return;
+  }
+
+  const isCode = /\.(?:js|css|webmanifest)$/i.test(url.pathname) || url.pathname.endsWith('/');
+  if (isCode) {
+    // network-first للأكواد: أي تحديث يوصل من أول تحميل
+    e.respondWith(
+      fetch(req).then(res => {
+        const copy = res.clone();
+        caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
+        return res;
+      }).catch(() => caches.match(req))
     );
     return;
   }
