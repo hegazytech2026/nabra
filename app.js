@@ -436,16 +436,17 @@ async function geminiOne(text, { voice, style, model, key }) {
     response_format: { type: 'audio', mime_type: 'audio/wav' },
     generation_config: { speech_config: [{ voice: voice || 'Kore' }] }
   };
-  const res = await fetch(GEMINI_ENDPOINT, {
+  const res = await fetch(GEMINI_ENDPOINT + '?key=' + encodeURIComponent(key), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body)
   });
   if (!res.ok) {
     let detail = '';
     try {
-      const j = await res.json();
-      detail = (j.error && (j.error.message || j.error.status)) || '';
+      let j = await res.json();
+      if (Array.isArray(j)) j = j[0];
+      detail = (j && j.error && (j.error.message || j.error.status)) || '';
     } catch (e) {}
     throw new Error(geminiErrorText(res.status, detail));
   }
