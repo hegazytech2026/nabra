@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>نبرة — حوّل كلامك لصوت عربي</title>
+<meta name="description" content="نبرة: برنامج يحوّل النص المكتوب لصوت عربي. صوت التليفون فورًا، أو أصوات Gemini بلهجات ونبرات، استوديو حوار، وتنزيل الصوت ملف.">
+<meta name="theme-color" content="#0b0e13">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="styles.css?v=19">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">ن</span>
+    <div class="brand-text">
+      <h1>نبرة</h1>
+      <p>حوّل كلامك لصوت عربي</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <button id="btnInstall" class="btn ghost small" hidden>تثبيت</button>
+    <button id="btnSettings" class="icon-btn" title="الإعدادات" aria-label="الإعدادات">⚙</button>
+  </div>
+</header>
+
+<nav class="tabbar">
+  <button class="tab active" data-view="studio"><span>🎙</span>الاستوديو</button>
+  <button class="tab" data-view="dialogue"><span>💬</span>الحوار</button>
+  <button class="tab" data-view="voices"><span>🗣</span>الأصوات</button>
+  <button class="tab" data-view="characters"><span>🎭</span>الشخصيات</button>
+  <button class="tab" data-view="library"><span>🗂</span>مكتبتي</button>
+  <button class="tab" data-view="settings"><span>⚙</span>الإعدادات</button>
+</nav>
+
+<main id="main">
+
+  <!-- ============ الاستوديو ============ -->
+  <section id="view-studio" class="view active">
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head">
+          <h2>النص</h2>
+          <span class="hint" id="charCount">0 حرف</span>
+        </div>
+        <textarea id="txt" class="big-text" placeholder="اكتب هنا اللي عايز تسمعه... مثال: أهلاً بيك في نبرة، اكتب أي كلام واختار الصوت اللي يعجبك."></textarea>
+        <div class="chips" id="samples">
+          <button class="chip" data-sample="news">خبر</button>
+          <button class="chip" data-sample="ad">إعلان</button>
+          <button class="chip" data-sample="story">قصة</button>
+          <button class="chip" data-sample="lesson">شرح</button>
+          <button class="chip ghost" id="btnClear">مسح</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>الصوت</h2>
+          <span class="hint" id="engineHint">صوت التليفون — مجاني وفوري</span>
+        </div>
+
+        <div class="segmented" role="tablist" aria-label="المحرّك">
+          <button class="seg active" data-engine="phone" role="tab">صوت التليفون</button>
+          <button class="seg" data-engine="ready" role="tab">صوت جاهز</button>
+          <button class="seg" data-engine="gemini" role="tab">Gemini</button>
+        </div>
+
+        <!-- محرّك التليفون -->
+        <div class="engine-box" id="box-phone">
+          <label for="voiceSelect">الصوت</label>
+          <select id="voiceSelect"></select>
+          <p class="note" id="voiceNote">لو مفيش أصوات عربية في القايمة، نزّل «Google تحويل النص إلى كلام» من إعدادات التليفون ← اللغة والإدخال ← إخراج تحويل النص لكلام.</p>
+
+
+          <div class="slider-row">
+            <label for="rate">السرعة <b id="rateVal">1.0×</b></label>
+            <input type="range" id="rate" min="0.5" max="2" step="0.1" value="1">
+          </div>
+          <div class="slider-row">
+            <label for="pitch">النبرة <b id="pitchVal">1.0</b></label>
+            <input type="range" id="pitch" min="0.5" max="2" step="0.1" value="1">
+          </div>
+        </div>
+
+        <!-- محرّك صوت جاهز (جوجل مباشر) -->
+        <div class="engine-box" id="box-ready" hidden>
+          <p class="ready-title">صوت جاهز — من غير أي تثبيت ولا مفتاح</p>
+          <p class="note">بيشتغل بصوت جوجل العربي المباشر من النت. مفيش تحكم في السرعة أو النبرة هنا، وبيحتاج اتصال إنترنت. لو الشبكة عندك بترفضه، هيقولك على طول والبديل جاهز.</p>
+          <div class="row gap wrap" style="margin-top:10px">
+            <button id="btnReadyTest" class="btn small">🔊 جرّب صوت جاهز</button>
+          </div>
+          <div class="status" id="readyStatus"></div>
+        </div>
+
+        <!-- محرّك Gemini -->
+        <div class="engine-box" id="box-gemini" hidden>
+          <div class="row between">
+            <label for="gVoice">الصوت</label>
+            <button class="link small" id="btnGoKey">محتاج مفتاح Gemini</button>
+          </div>
+          <select id="gVoice"></select>
+
+          <label for="gStyle">النبرة والأداء</label>
+          <input type="text" id="gStyle" placeholder="مثال: هادي وواضح، أو متحمّس وسريع">
+          <div class="chips" id="styleChips">
+            <button class="chip" data-style="هادي وواضح">هادي وواضح</button>
+            <button class="chip" data-style="متحمّس وسريع">متحمّس</button>
+            <button class="chip" data-style="حزين وبطيء">حزين</button>
+            <button class="chip" data-style="ودود ومطمئن">ودود</button>
+            <button class="chip" data-style="رسمي زي نشرة أخبار">رسمي</button>
+          </div>
+
+          <div class="slider-row">
+            <label for="gRate">السرعة <b id="gRateVal">عادي</b></label>
+            <input type="range" id="gRate" min="0" max="4" step="1" value="2">
+          </div>
+
+          <label for="modelSelect">الموديل</label>
+          <select id="modelSelect">
+            <option value="gemini-3.8-flash-tts">Gemini 3.8 Flash TTS — جودة أعلى</option>
+            <option value="gemini-3.8-flash-lite-tts">Gemini 3.8 Flash-Lite TTS — أسرع وأرخص</option>
+          </select>
+          <p class="note">Gemini بيدّي لهجات (مصري/سعودي/مغربي) ونبرة عاطفية وتنزيل ملف صوت. محتاج مفتاح من إعدادات جوجل، والطبقة المجانية شغالة.</p>
+        </div>
+
+          <div class="diag" id="diag">
+            <div class="diag-head">
+              <span>تشخيص الصوت</span>
+              <span class="dot" id="diagDot" title="حالة الصوت"></span>
+            </div>
+            <div class="diag-grid">
+              <div><span>الأصوات المتاحة</span><b id="diagVoices">—</b></div>
+              <div><span>منها عربي</span><b id="diagArabic">—</b></div>
+              <div><span>المحرّك</span><b id="diagEngine">—</b></div>
+              <div><span>الصوت المختار</span><b id="diagSelected">—</b></div>
+              <div><span>المحرّك الشغال</span><b id="diagEngineNow">—</b></div>
+              <div><span>صوت جاهز</span><b id="diagReady">متاح دايمًا</b></div>
+            </div>
+            <div class="row gap wrap">
+              <button id="btnDiagTest" class="btn small">🔊 جرّب صوت</button>
+              <button id="btnDiagReady" class="btn small accent">صوت جاهز</button>
+              <button id="btnDiagGemini" class="btn small ghost" hidden>افتح Gemini</button>
+            </div>
+            <div class="status" id="diagStatus"></div>
+            <div class="diag-help" id="diagHelp" hidden>
+              <b>مفيش صوت عربي على الجهاز — الصوت مش هيشتغل غير لما تحل دي:</b>
+              <ol>
+                <li>إعدادات التليفون ← اللغة والإدخال (أو «إدارة الجهاز»).</li>
+                <li>← إخراج تحويل النص إلى كلام ← «Google تحويل النص إلى كلام».</li>
+                <li>← تثبيت بيانات الصوت ← اختار «العربية» (مصر) ونزّلها.</li>
+                <li>ارجع هنا واعمل تحديث للصفحة، ولو لسه مفيش: اقفل البرنامج وافتحه تاني.</li>
+              </ol>
+              <span>أسرع حل من غير أي تثبيت: اختار محرّك <b>«صوت جاهز»</b> من فوق وشغّل — بيشتغل بصوت جوجل من النت. أو حط مفتاح Gemini من «الإعدادات» لصوت بلهجة ونبرة وتنزيل ملف.</span>
+            </div>
+          </div>
+
+        <div class="play-row">
+          <button id="btnPlay" class="btn primary">▶ تشغيل</button>
+          <button id="btnPause" class="btn" disabled>⏸ وقفة</button>
+          <button id="btnStop" class="btn ghost" disabled>⏹ إيقاف</button>
+          <button id="btnDownload" class="btn accent" disabled>⬇ نزّل الصوت</button>
+        </div>
+        <div class="row gap wrap" style="margin-top:10px">
+          <button id="btnFallback" class="btn small accent" hidden>جرّب «صوت جاهز» (من غير إعداد)</button>
+          <button id="btnFallbackHelp" class="btn small ghost" hidden>إزاي أركّب صوت عربي؟</button>
+        </div>
+        <div class="status" id="status" role="status"></div>
+        <div class="progress"><div class="bar" id="progressBar"></div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>شخصيات جاهزة</h2>
+        <button class="link small" data-view="characters">تعديل الشخصيات ←</button>
+      </div>
+      <div class="char-strip" id="charStrip"></div>
+    </div>
+  </section>
+
+  <!-- ============ الحوار ============ -->
+  <section id="view-dialogue" class="view">
+    <div class="card">
+      <div class="card-head">
+        <h2>استوديو الحوار</h2>
+        <span class="hint">كل سطر بشخصية وصوت مختلف</span>
+      </div>
+      <div id="lines" class="lines"></div>
+      <div class="row wrap gap">
+        <button id="btnAddLine" class="btn ghost">+ سطر جديد</button>
+        <button id="btnLoadDialogueSample" class="btn ghost small">حوار تجريبي</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row wrap gap">
+        <button id="btnPlayDialogue" class="btn primary">▶ شغّل الحوار</button>
+        <button id="btnPauseDialogue" class="btn" disabled>⏸ وقفة</button>
+        <button id="btnStopDialogue" class="btn ghost" disabled>⏹ إيقاف</button>
+        <button id="btnRenderDialogue" class="btn accent">⬇ ملف واحد (Gemini)</button>
+        <button id="btnSaveDialogue" class="btn ghost small">حفظ كمسودة</button>
+      </div>
+      <div class="status" id="dlgStatus" role="status"></div>
+      <div class="progress"><div class="bar" id="dlgBar"></div></div>
+      <p class="note">مع «صوت التليفون» الحوار بيتشغّل سطر ورا سطر بصوت كل شخصية (مفيش تسجيل من صوت التليفون). مع «صوت جاهز» بيتشغّل بصوت جوجل الواحد لكل الأسطر. مع Gemini بيتعمل ملف واحد فيه كل الأسطر بأصوات مختلفة.</p>
+    </div>
+  </section>
+
+  <!-- ============ الأصوات ============ -->
+  <section id="view-voices" class="view">
+    <div class="card">
+      <div class="card-head">
+        <h2>الأصوات</h2>
+        <span class="hint">٣٠ صوت Gemini</span>
+      </div>
+      <div class="engines-note">
+        <div><b>صوت التليفون</b><span>من غير مفتاح — أصوات الجهاز نفسها</span></div>
+        <div><b>صوت جاهز</b><span>من غير مفتاح — صوت جوجل من النت</span></div>
+        <div><b>أصوات Gemini</b><span>محتاجة مفتاح — لهجات ونبرات وتنزيل ملف</span></div>
+      </div>
+      <div class="chips" id="voiceFilter">
+        <button class="chip active" data-g="all">الكل (٣٠)</button>
+        <button class="chip" data-g="f">أنثى (١٥)</button>
+        <button class="chip" data-g="m">ذكر (١٥)</button>
+      </div>
+      <div class="sample-all">
+        <button id="btnSampleAll" class="btn accent">⬇ اعمل ملف عيّنات لكل الـ٣٠ نبرة</button>
+        <span class="hint">بيحتاج مفتاح Gemini. بيولّد عينة قصيرة من كل نبرة بالترتيب ويجمعهم في ملف WAV واحد تنزّله وتسمعه براحتك.</span>
+        <div class="status" id="sampleAllStatus"></div>
+        <div class="progress"><div class="bar" id="sampleAllBar"></div></div>
+      </div>
+      <div id="voiceGrid" class="voice-grid"></div>
+      <p class="note">العينة بتتولّد من Gemini وبتحتاج مفتاح من «الإعدادات» (مجاني). النوع والوصف من كتالوج أصوات جوجل، والتجربة الحقيقية بتحكم أحسن — اسمع عينتين وتلاتة واختار.</p>
+    </div>
+  </section>
+
+  <!-- ============ الشخصيات ============ -->
+  <section id="view-characters" class="view">
+    <div class="card">
+      <div class="card-head">
+        <h2>الشخصيات</h2>
+        <span class="hint">اضغط على شخصية تعدّلها وتسمعها</span>
+      </div>
+      <div id="charList" class="char-list"></div>
+      <p class="note">كل شخصية ليها صوت Gemini ونبرة، وكمان إعدادات صوت التليفون (سرعة ونبرة). التعديلات بتتحفظ على جهازك.</p>
+    </div>
+  </section>
+
+  <!-- ============ مكتبتي ============ -->
+  <section id="view-library" class="view">
+    <div class="card">
+      <div class="card-head">
+        <h2>تسجيلاتي</h2>
+        <span class="hint" id="libCount"></span>
+      </div>
+      <div id="libList" class="lib-list"></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>مسودات محفوظة</h2></div>
+      <div id="projList" class="lib-list"></div>
+    </div>
+  </section>
+
+  <!-- ============ الإعدادات ============ -->
+  <section id="view-settings" class="view">
+    <div class="card">
+      <div class="card-head"><h2>مفتاح Gemini</h2></div>
+      <p class="note">المفتاح بيتحفظ على جهازك بس (في ذاكرة المتصفح) — مش بيتبعت لأي حد، ومش موجود في كود البرنامج. تقدر تجيبه مجانًا من Google AI Studio.</p>
+      <div class="row gap">
+        <input type="password" id="apiKey" placeholder="الصق المفتاح هنا (AIza… أو AQ…)" autocomplete="off" spellcheck="false">
+        <button id="btnSaveKey" class="btn primary">حفظ</button>
+        <button id="btnClearKey" class="btn ghost">مسح</button>
+      </div>
+      <div class="status" id="keyStatus"></div>
+      <p class="note"><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">افتح صفحة المفاتيح في Google AI Studio ←</a></p>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>الافتراضيات</h2></div>
+      <label for="defEngine">المحرّك الافتراضي</label>
+      <select id="defEngine">
+        <option value="phone">صوت التليفون</option>
+        <option value="gemini">Gemini</option>
+      </select>
+      <div class="row gap" style="margin-top:14px">
+        <button id="btnTestGemini" class="btn">جرّب اتصال Gemini</button>
+        <button id="btnTestPhone" class="btn ghost">جرّب صوت التليفون</button>
+      </div>
+      <div class="status" id="testStatus"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>عن البرنامج</h2></div>
+      <p class="about">نبرة — برنامج يحوّل النص المكتوب لصوت عربي. يشتغل على التليفون واللاب، وبيتثبّت على الشاشة الرئيسية، وبعض الصفحات بتشتغل أوفلاين بعد أول تحميل.</p>
+      <ul class="about-list">
+        <li>صوت التليفون: Web Speech API من المتصفح — مجاني وفوري، بكل الأصوات العربية المتركّبة على جهازك.</li>
+        <li>Gemini: موديلات <code>gemini-3.8-flash-tts</code> و<code>gemini-3.8-flash-lite-tts</code> من Google — لهجات ونبرة وتنزيل ملف WAV.</li>
+        <li>كل حاجة بتتخزن على جهازك: التسجيلات في ذاكرة المتصفح (IndexedDB)، والإعدادات في localStorage. مفيش سيرفر ولا حساب.</li>
+        <li>التسجيل من صوت التليفون مش متاح — المتصفحات مش بتسمح بتسجيل مخرج الكلام. عشان تنزّل ملف استخدم Gemini.</li>
+      </ul>
+      <div class="row gap" style="margin-top:12px">
+        <button id="btnRefreshCache" class="btn ghost small">تحديث البرنامج</button>
+        <span class="hint" id="verHint"></span>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+
+<div class="toast" id="toast"></div>
+
+<script src="app.js?v=19"></script>
+</body>
+</html>
